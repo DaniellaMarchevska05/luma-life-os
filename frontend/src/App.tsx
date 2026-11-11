@@ -8,7 +8,6 @@ import {
   CalendarBlank,
   CaretLeft,
   CaretRight,
-  ChartLineUp,
   Check,
   CheckCircle,
   Circle,
@@ -26,7 +25,6 @@ import {
   SquaresFour,
   StarFour,
   Target,
-  TrendUp,
   X,
   SignOut,
   PlugsConnected,
@@ -34,7 +32,7 @@ import {
   ArrowClockwise,
   Leaf,
 } from "@phosphor-icons/react";
-import { api, ApiError, localDate, safeUrl, timeLabel } from "./api";
+import { api, ApiError, localDate, timeLabel } from "./api";
 import type {
   AppState,
   Collection,
@@ -42,7 +40,6 @@ import type {
   Item,
   Weather,
   Integration,
-  Recommendation,
   Task,
   Book,
   Measurement,
@@ -54,6 +51,8 @@ import { clearChatSession } from "./chatSession";
 import { nextNotePosition } from "./boardLayout";
 import { measureNotes } from "./measureNotes";
 import Editor from "./Editor";
+import BookCover from "./BookCover";
+import WishlistView from "./WishlistView";
 import type { EditorRequest } from "./Editor";
 import Focus from "./Focus";
 import Chat from "./Chat";
@@ -281,7 +280,6 @@ export default function App() {
   );
   const [selectedDate, setSelectedDate] = useState(localDate());
   const [integrations, setIntegrations] = useState<Integration[]>([]);
-  const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [extraError, setExtraError] = useState("");
   const [password, setPassword] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
@@ -296,6 +294,7 @@ export default function App() {
     const expire = () => {
       authGeneration.current++;
       authActive.current = false;
+      setPending([]);
       noteCreateRequest.current = null;
       clearChatSession();
       setUnauthorized(true);
@@ -361,20 +360,17 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast]);
   useEffect(() => {
-    if (!state || (view !== "shopping" && view !== "settings")) return;
+    if (!state || view !== "settings") return;
     let active = true;
-    api<Integration[] | Recommendation[]>(
-      view === "shopping" ? "/shopping/recommendations" : "/integrations",
-    )
+    api<Integration[]>("/integrations")
       .then((data) => {
         if (active) {
-          if (view === "shopping") setRecommendations(data as Recommendation[]);
-          else setIntegrations(data as Integration[]);
+          setIntegrations(data);
           setExtraError("");
         }
       })
-      .catch((e) => {
-        if (active) setExtraError(e.message);
+      .catch((cause) => {
+        if (active) setExtraError(cause.message);
       });
     return () => {
       active = false;
@@ -393,6 +389,11 @@ export default function App() {
     id: string,
     data: Partial<Collections[K]>,
   ) {
+    const generation = authGeneration.current;
+    const currentSession = () =>
+      generation === authGeneration.current && authActive.current;
+    if (!currentSession())
+      throw new Error("Your session changed. Sign in before making changes.");
     setPending((p) => [...p, id]);
     try {
       const updated = await api<Collections[K]>(
@@ -400,6 +401,10 @@ export default function App() {
         "PATCH",
         data,
       );
+      if (!currentSession())
+        throw new Error(
+          "Your session changed. Reload your workspace before making changes.",
+        );
       setState((s) =>
         s
           ? {
@@ -410,12 +415,17 @@ export default function App() {
             }
           : s,
       );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save your change.");
-      if (e instanceof ApiError && e.status === 401) setUnauthorized(true);
-      throw e;
+    } catch (cause) {
+      if (currentSession())
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Could not save your change.",
+        );
+      throw cause;
     } finally {
-      setPending((p) => p.filter((x) => x !== id));
+      if (currentSession())
+        setPending((items) => items.filter((item) => item !== id));
     }
   }
   async function save(data: Record<string, unknown>, key: string) {
@@ -525,26 +535,42 @@ export default function App() {
     d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + i);
     return localDate(d);
   });
+  const weeklyWorkoutCount =
+    state?.workouts.filter(
+      (workout) => days.includes(workout.date) && workout.date <= today,
+    ).length ?? 0;
+  const weeklyWorkoutGoal = state?.profile.weekly_workout_goal ?? 3;
   async function completeFocus(
     data: Omit<Collections["focus_sessions"], "id">,
     key: string,
   ) {
+    const generation = authGeneration.current;
+    const currentSession = () =>
+      generation === authGeneration.current && authActive.current;
+    if (!currentSession())
+      throw new Error("Sign in to save your completed focus session.");
     const item = await api<Collections["focus_sessions"]>(
       "/focus_sessions",
       "POST",
       data,
       key,
     );
-    setState((s) =>
-      s
+    if (!currentSession())
+      throw new Error(
+        "Your session changed. Sign in and retry saving your focus session.",
+      );
+    setState((state) =>
+      state
         ? {
-            ...s,
+            ...state,
             focus_sessions: [
-              ...s.focus_sessions.filter((x) => x.id !== item.id),
+              ...state.focus_sessions.filter(
+                (session) => session.id !== item.id,
+              ),
               item,
             ],
           }
-        : s,
+        : state,
     );
   }
   function taskRow(task: Task) {
@@ -600,17 +626,7 @@ export default function App() {
         onClick={() => edit("books", book)}
         aria-label={`Edit book ${book.title}`}
       >
-        <div
-          className="book-cover"
-          style={{ background: resolveColor(book.color) }}
-        >
-          <span className="book-cover-author">{book.author}</span>
-          <strong>{book.title}</strong>
-          <div className="book-art">
-            <Asterisk size={60} weight="thin" />
-          </div>
-          <span className="book-cover-bottom">A WORLD BETWEEN PAGES</span>
-        </div>
+        <BookCover book={book} />
         <div className="book-detail">
           <h3>{book.title}</h3>
           <p>{book.author}</p>
@@ -855,7 +871,7 @@ export default function App() {
             <>
               {view === "overview" ? (
                 <section
-                  className="editorial-hero"
+                  className="editorial-hero editorial-hero-tight"
                   aria-labelledby="editorial-welcome"
                 >
                   <div className="editorial-copy">
@@ -871,35 +887,8 @@ export default function App() {
                     <p className="hero-subtitle">
                       A space for everything you’re becoming.
                     </p>
-                    <div className="weather editorial-weather">
-                      <CloudSun size={44} weight="thin" />
-                      <div>
-                        <strong>
-                          {weather?.temperature != null
-                            ? `${Math.round(weather.temperature)}°`
-                            : "—°"}
-                        </strong>
-                        <span>
-                          {weather?.condition ?? "Weather unavailable"}
-                        </span>
-                        <small>
-                          {weather?.city ?? state.profile.city}
-                          {weather?.source === "demo"
-                            ? " · Sample weather"
-                            : ""}
-                        </small>
-                        <a
-                          className="small muted"
-                          href="https://open-meteo.com/"
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Weather by Open-Meteo
-                        </a>
-                      </div>
-                    </div>
                   </div>
-                  <div className="editorial-art">
+                  <div className="editorial-art editorial-art-close">
                     <img
                       src="/art/heart-ribbon.png"
                       alt=""
@@ -909,6 +898,31 @@ export default function App() {
                     <span className="hero-edition">
                       VOL. 01 / THE EVERYDAY EDIT
                     </span>
+                  </div>
+                  <div className="weather editorial-weather">
+                    <div className="weather-stat">
+                      <CloudSun size={30} weight="thin" />
+                      <strong>
+                        {weather?.temperature != null
+                          ? `${Math.round(weather.temperature)}°`
+                          : "—°"}
+                      </strong>
+                      <span>{weather?.condition ?? "Weather unavailable"}</span>
+                    </div>
+                    <div className="weather-location">
+                      <span>{weather?.city ?? state.profile.city}</span>
+                      {weather?.source === "demo" && (
+                        <small>Sample weather</small>
+                      )}
+                    </div>
+                    <a
+                      className="weather-source"
+                      href="https://open-meteo.com/"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Weather by Open-Meteo
+                    </a>
                   </div>
                 </section>
               ) : (
@@ -1230,29 +1244,51 @@ export default function App() {
                         <Flower size={40} weight="thin" />
                       </div>
                     </section>
-                    <section className="card body-card">
+                    <section className="card body-card workout-goal-card">
                       <SectionTitle
-                        title="Growing into your rhythm"
-                        icon={<ChartLineUp size={20} />}
+                        title="A little movement, every week"
+                        icon={<Heart size={20} />}
                         action={() => navigate("wellness")}
                       />
-                      <div className="body-stats">
-                        <div>
-                          <span className="small muted">
-                            Movement this week
-                          </span>
-                          <strong>
-                            {state.workouts
-                              .filter((w) => days.includes(w.date))
-                              .reduce((n, w) => n + w.duration, 0)}
-                            <small> min</small>
-                          </strong>
-                        </div>
-                        <span className="positive-chip">
-                          <TrendUp size={14} /> Keep showing up
+                      <span className="small-label">WORKOUTS THIS WEEK</span>
+                      <div className="workout-goal-stat">
+                        <strong>{weeklyWorkoutCount}</strong>
+                        <span>
+                          {weeklyWorkoutGoal > 0
+                            ? `/ ${weeklyWorkoutGoal}`
+                            : "workouts"}
                         </span>
                       </div>
-                      <MeasurementChart data={state.measurements} />
+                      {weeklyWorkoutGoal > 0 ? (
+                        <div className="workout-goal-progress">
+                          <Progress
+                            value={
+                              (weeklyWorkoutCount / weeklyWorkoutGoal) * 100
+                            }
+                          />
+                          <p className="small muted">
+                            {weeklyWorkoutCount >= weeklyWorkoutGoal
+                              ? "Your weekly goal, beautifully done."
+                              : "Every time you show up counts."}
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="small muted">
+                          Move at your own pace, or set a weekly goal.
+                        </p>
+                      )}
+                      <button
+                        className="text-button workout-goal-button"
+                        onClick={() =>
+                          setEditor({
+                            collection: "profile",
+                            item: state.profile,
+                          })
+                        }
+                      >
+                        Edit weekly workout goal
+                        <ArrowUpRight size={16} />
+                      </button>
                     </section>
                     <div className="dashboard-note">
                       <Board
@@ -1803,86 +1839,11 @@ export default function App() {
                 />
               )}
               {view === "shopping" && (
-                <>
-                  <div className="wishlist-grid">
-                    {state.wishlist.map((wish) => (
-                      <article className="wish-card" key={wish.id}>
-                        <div className="wish-art">
-                          <ShoppingBag size={52} weight="thin" />
-                          <span>{wish.category}</span>
-                        </div>
-                        <div>
-                          <h2>{wish.title}</h2>
-                          <p>{wish.query}</p>
-                          <div className="wish-footer">
-                            <span>Up to €{wish.max_price}</span>
-                            <button
-                              className="icon-button"
-                              aria-label={`Edit wish ${wish.title}`}
-                              onClick={() => edit("wishlist", wish)}
-                            >
-                              <DotsThree size={24} />
-                            </button>
-                          </div>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                  {!state.wishlist.length && (
-                    <Empty action={() => edit("wishlist")} label="Add a wish">
-                      A considered wishlist. Only the things you love.
-                    </Empty>
-                  )}
-                  <section className="recommendations">
-                    <SectionTitle
-                      title="A few thoughtful finds"
-                      icon={<Sparkle size={22} />}
-                    />
-                    <p className="muted">
-                      {recommendations.some((r) => r.is_demo)
-                        ? "Sample inspiration, not live offers. Prices and availability are not verified."
-                        : "Recommendations based on your wishlist. Check the retailer for current details."}
-                    </p>
-                    {extraError && (
-                      <p className="error" role="alert">
-                        {extraError}
-                      </p>
-                    )}
-                    <div className="recommendation-grid">
-                      {recommendations.map((item) => (
-                        <article className="card recommendation" key={item.id}>
-                          <span className="small-label">
-                            {item.is_demo ? "SAMPLE FIND" : item.source}
-                          </span>
-                          <h3>{item.title}</h3>
-                          <p>{item.reason}</p>
-                          <strong>
-                            {new Intl.NumberFormat("en-GB", {
-                              style: "currency",
-                              currency: item.currency || "EUR",
-                            }).format(item.price)}
-                          </strong>
-                          {safeUrl(item.url) && (
-                            <a
-                              href={safeUrl(item.url)}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-button"
-                            >
-                              Explore at {item.source}
-                              <ArrowUpRight size={16} />
-                            </a>
-                          )}
-                        </article>
-                      ))}
-                    </div>
-                    {!recommendations.length && !extraError && (
-                      <Empty>
-                        No suggestions yet. Add a wish to get started.
-                      </Empty>
-                    )}
-                  </section>
-                </>
+                <WishlistView
+                  wishes={state.wishlist}
+                  onEdit={(wish) => edit("wishlist", wish)}
+                  onAdd={() => edit("wishlist")}
+                />
               )}
               {view === "assistant" && <Chat full onRefresh={refresh} />}
               {view === "settings" && (
@@ -1911,6 +1872,14 @@ export default function App() {
                         <dd>{state.profile.reading_goal} books</dd>
                       </div>
                       <div>
+                        <dt>Weekly workout goal</dt>
+                        <dd>
+                          {(state.profile.weekly_workout_goal ?? 3) > 0
+                            ? `${state.profile.weekly_workout_goal ?? 3} workouts`
+                            : "No goal set"}
+                        </dd>
+                      </div>
+                      <div>
                         <dt>Workspace</dt>
                         <dd>
                           {demo ? "Demo · seeded sample content" : "Personal"}
@@ -1923,6 +1892,7 @@ export default function App() {
                         try {
                           authGeneration.current++;
                           authActive.current = false;
+                          setPending([]);
                           noteCreateRequest.current = null;
                           clearChatSession();
                           await api("/auth/logout", "POST");

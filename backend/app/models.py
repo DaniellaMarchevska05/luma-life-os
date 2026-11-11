@@ -1,7 +1,16 @@
 from datetime import date as Date
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
 
 Title = Annotated[str, Field(min_length=1, max_length=240)]
 Color = Annotated[str, Field(min_length=1, max_length=32)]
@@ -45,6 +54,7 @@ class Book(StrictModel):
     pages: int = Field(default=0, ge=0)
     total_pages: int = Field(gt=0)
     color: Color = "lavender"
+    text_color: str = Field(default="#292329", pattern=r"^#[0-9a-fA-F]{6}$")
     status: Literal["reading", "finished", "wishlist"] = "reading"
 
     @model_validator(mode="after")
@@ -74,13 +84,32 @@ class Sticker(StrictModel):
     x: float = Field(default=0, ge=-10000, le=10000)
     y: float = Field(default=0, ge=-10000, le=10000)
     rotation: float = Field(default=0, ge=-360, le=360)
+    shape: Literal["rectangle", "rounded", "circle", "ticket"] = "rectangle"
+    width: int = Field(default=180, ge=140, le=360, strict=True)
 
 
 class Wishlist(StrictModel):
     title: Title
     query: str = Field(min_length=1, max_length=500)
-    max_price: float = Field(ge=0, le=10000000)
+    max_price: float | None = Field(default=None, ge=0, le=10000000)
     category: str = Field(default="Lifestyle", max_length=80)
+    url: str = Field(default="", max_length=2048)
+    image_url: str = Field(default="", max_length=2048)
+
+    @field_validator("url", "image_url", mode="before")
+    @classmethod
+    def safe_link(cls, value: Any) -> str:
+        # These are display-only references: never resolve or fetch them on the server.
+        if value is None or value == "":
+            return ""
+        if not isinstance(value, str) or any(ord(char) <= 32 or ord(char) == 127 for char in value):
+            raise ValueError("URL must not contain whitespace or control characters")
+        if "\\" in value or not value.lower().startswith(("http://", "https://")):
+            raise ValueError("URL must be absolute HTTP(S)")
+        parsed = TypeAdapter(HttpUrl).validate_python(value)
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError("URL must not include credentials")
+        return str(parsed)
 
 
 class FocusSession(StrictModel):
@@ -93,6 +122,37 @@ class Profile(StrictModel):
     name: Title = "Daniella"
     city: Title = "Prague"
     reading_goal: int = Field(default=24, ge=0, le=10000)
+    weekly_workout_goal: int = Field(default=3, ge=0, le=21, strict=True)
+
+
+class ShoppingRecommendation(StrictModel):
+    id: str
+    wishlist_id: str
+    wishlist_title: str
+    query: str
+    title: str
+    price: float = Field(ge=0)
+    currency: Literal["EUR"] = "EUR"
+    source: Literal["Sample secondhand catalogue"] = "Sample secondhand catalogue"
+    url: str
+    image: Literal["/art/shopping-samples.png"] | None = None
+    image_index: int | None = Field(default=None, ge=0, le=5)
+    image_alt: str = ""
+    reason: str
+    is_demo: Literal[True] = True
+
+
+READ_DEFAULTS: dict[str, dict[str, object]] = {
+    "books": {"text_color": "#292329"},
+    "stickers": {"shape": "rectangle", "width": 180},
+    "wishlist": {"url": "", "image_url": "", "max_price": None},
+    "profile": {"weekly_workout_goal": 3},
+}
+
+
+def read_data(collection: str, data: dict[str, Any]) -> dict[str, Any]:
+    """Add missing fields without rewriting stored JSON or dropping legacy keys."""
+    return {**READ_DEFAULTS.get(collection, {}), **data}
 
 
 COLLECTIONS: dict[str, type[StrictModel]] = {

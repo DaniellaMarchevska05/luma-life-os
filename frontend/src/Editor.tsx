@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { X, Trash } from "@phosphor-icons/react";
-import type { Collection, Item, Profile } from "./types";
-import { localDate } from "./api";
+import { X, Trash, TextB, TextItalic, Code } from "@phosphor-icons/react";
+import type { Collection, Item, Profile, Sticker } from "./types";
+import { localDate, safeUrl } from "./api";
+import BookCover from "./BookCover";
+import NotePaper from "./NotePaper";
 import { resolveColor } from "./colors";
 type Field = {
   key: string;
@@ -40,6 +42,7 @@ const fields: Record<Collection | "profile", Field[]> = {
       options: ["reading", "finished", "wishlist"],
     },
     { key: "color", label: "Cover color", type: "color" },
+    { key: "text_color", label: "Cover text color", type: "color" },
   ],
   measurements: [
     { key: "date", label: "Date", type: "date" },
@@ -60,12 +63,33 @@ const fields: Record<Collection | "profile", Field[]> = {
       label: "Paper color",
       options: ["butter", "sage", "lavender", "peach", "blue"],
     },
+    {
+      key: "shape",
+      label: "Note shape",
+      options: ["rectangle", "rounded", "circle", "ticket"],
+    },
+    {
+      key: "width",
+      label: "Note width (px)",
+      type: "number",
+      min: 140,
+      max: 360,
+    },
   ],
   wishlist: [
     { key: "title", label: "Item" },
     { key: "query", label: "What should Luma look for?" },
-    { key: "max_price", label: "Budget (EUR)", type: "number", min: 0 },
+    {
+      key: "max_price",
+      label: "Budget (EUR)",
+      type: "number",
+      min: 0,
+      max: 10000000,
+      optional: true,
+    },
     { key: "category", label: "Category" },
+    { key: "url", label: "Saved link", type: "url", optional: true },
+    { key: "image_url", label: "Image URL", type: "url", optional: true },
   ],
   focus_sessions: [
     { key: "started_at", label: "Started", type: "datetime-local" },
@@ -79,6 +103,13 @@ const fields: Record<Collection | "profile", Field[]> = {
       label: "Yearly reading goal",
       type: "number",
       min: 1,
+    },
+    {
+      key: "weekly_workout_goal",
+      label: "Weekly workout goal",
+      type: "number",
+      min: 0,
+      max: 21,
     },
   ],
 };
@@ -104,7 +135,8 @@ function defaults(): Record<Collection | "profile", Record<string, unknown>> {
       author: "",
       pages: 0,
       total_pages: 240,
-      color: "#afc3ac",
+      color: "#e4c8d7",
+      text_color: "#292329",
       status: "reading",
     },
     measurements: { date: localDate(), waist: 70, hips: 94, glutes: 98 },
@@ -116,14 +148,23 @@ function defaults(): Record<Collection | "profile", Record<string, unknown>> {
       x: 24,
       y: 24,
       rotation: -2,
+      shape: "rectangle",
+      width: 180,
     },
-    wishlist: { title: "", query: "", max_price: 100, category: "Home" },
+    wishlist: {
+      title: "",
+      query: "",
+      max_price: null,
+      category: "Home",
+      url: "",
+      image_url: "",
+    },
     focus_sessions: {
       started_at: new Date().toISOString(),
       duration: 25,
       completed: true,
     },
-    profile: { name: "", city: "", reading_goal: 12 },
+    profile: { name: "", city: "", reading_goal: 12, weekly_workout_goal: 3 },
   };
 }
 const names: Record<Collection | "profile", string> = {
@@ -144,6 +185,20 @@ function inputDate(value: unknown) {
     ? ""
     : `${localDate(d)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
+function relativeLuminance(hex: string): number {
+  const channels = [1, 3, 5].map((offset) => {
+    const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+}
+function contrastRatio(background: string, foreground: string): number {
+  const a = relativeLuminance(background);
+  const b = relativeLuminance(foreground);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
 export interface EditorRequest {
   collection: Collection | "profile";
   item?: Item | Profile;
@@ -161,6 +216,7 @@ export default function Editor({
   onDelete?: () => Promise<void>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const noteInput = useRef<HTMLTextAreaElement>(null);
   const mutationKey = useRef(crypto.randomUUID());
   const [values, setValues] = useState<Record<string, unknown>>(() => ({
     ...defaults()[request.collection],
@@ -170,6 +226,17 @@ export default function Editor({
     "color" in request.item &&
     request.collection !== "stickers"
       ? { color: resolveColor(request.item.color) }
+      : {}),
+    ...(request.collection === "books"
+      ? {
+          text_color:
+            request.item &&
+            "text_color" in request.item &&
+            typeof request.item.text_color === "string" &&
+            /^#[0-9a-f]{6}$/i.test(request.item.text_color)
+              ? request.item.text_color
+              : "#292329",
+        }
       : {}),
   }));
   const [busy, setBusy] = useState(false);
@@ -188,6 +255,31 @@ export default function Editor({
       delete data.id;
       if (request.collection === "tasks" && !data.due_date)
         data.due_date = null;
+      if (request.collection === "wishlist") {
+        if (data.max_price === "" || data.max_price == null)
+          data.max_price = null;
+        for (const field of ["url", "image_url"]) {
+          const value = String(data[field] ?? "").trim();
+          if (value) {
+            const resolved = safeUrl(value);
+            if (
+              !resolved ||
+              new URL(resolved).username ||
+              new URL(resolved).password ||
+              Array.from(value).some(
+                (character) =>
+                  character.charCodeAt(0) <= 32 ||
+                  character === "\\" ||
+                  character.charCodeAt(0) === 127,
+              )
+            )
+              throw new Error(
+                "Saved links and images must use an HTTP or HTTPS address without embedded credentials.",
+              );
+          }
+          data[field] = value;
+        }
+      }
       if (
         request.collection === "books" &&
         Number(data.pages) > Number(data.total_pages)
@@ -206,6 +298,46 @@ export default function Editor({
       setBusy(false);
     }
   }
+  function formatSelection(marker: string) {
+    const textarea = noteInput.current;
+    if (!textarea) return;
+    const text = String(values.content ?? "");
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const selected = text.slice(start, end) || "text";
+    setValues((current) => ({
+      ...current,
+      content:
+        text.slice(0, start) + marker + selected + marker + text.slice(end),
+    }));
+    requestAnimationFrame(() => {
+      textarea.focus();
+      textarea.setSelectionRange(
+        start + marker.length,
+        start + marker.length + selected.length,
+      );
+    });
+  }
+  const previewNote: Sticker = {
+    id: "preview",
+    title: String(values.title || "A note to yourself"),
+    content: String(values.content || "Your thoughts will appear here."),
+    color: (values.color ?? "butter") as Sticker["color"],
+    shape: (values.shape ?? "rectangle") as Sticker["shape"],
+    width: Math.max(140, Math.min(360, Number(values.width) || 180)),
+    x: 0,
+    y: 0,
+    rotation: 0,
+  };
+  const coverColor = resolveColor(values.color);
+  const coverTextColor = /^#[0-9a-f]{6}$/i.test(String(values.text_color))
+    ? String(values.text_color)
+    : "#292329";
+  const coverContrast = contrastRatio(coverColor, coverTextColor);
+  const suggestedTextColor =
+    contrastRatio(coverColor, "#ffffff") > contrastRatio(coverColor, "#000000")
+      ? "#ffffff"
+      : "#000000";
   return (
     <dialog
       ref={dialog}
@@ -242,60 +374,178 @@ export default function Editor({
             <X size={22} />
           </button>
         </header>
-        <div className="form-fields">
-          {fields[request.collection].map((field) => (
-            <label key={field.key}>
-              {field.label}
-              {field.options ? (
-                <select
-                  value={String(values[field.key] ?? "")}
-                  onChange={(e) =>
-                    setValues({ ...values, [field.key]: e.target.value })
-                  }
-                >
-                  {field.options.map((o) => (
-                    <option key={o}>{o}</option>
-                  ))}
-                </select>
-              ) : field.type === "textarea" ? (
-                <textarea
-                  rows={5}
-                  required
-                  value={String(values[field.key] ?? "")}
-                  onChange={(e) =>
-                    setValues({ ...values, [field.key]: e.target.value })
-                  }
+        <div
+          className={`editor-body ${request.collection === "books" || request.collection === "stickers" ? "with-preview" : ""}`}
+        >
+          <div className="form-fields">
+            {fields[request.collection].map((field) => (
+              <div className="form-field" key={field.key}>
+                <label htmlFor={`editor-field-${field.key}`}>
+                  {field.label}
+                  {field.optional && (
+                    <span className="field-optional" aria-hidden="true">
+                      {" "}
+                      (optional)
+                    </span>
+                  )}
+                </label>
+                {field.options ? (
+                  <select
+                    id={`editor-field-${field.key}`}
+                    disabled={busy}
+                    value={String(values[field.key] ?? "")}
+                    onChange={(event) =>
+                      setValues({ ...values, [field.key]: event.target.value })
+                    }
+                  >
+                    {field.options.map((option) => (
+                      <option key={option}>{option}</option>
+                    ))}
+                  </select>
+                ) : field.type === "textarea" ? (
+                  <>
+                    {request.collection === "stickers" && (
+                      <div
+                        className="format-toolbar"
+                        role="group"
+                        aria-label="Note text formatting"
+                      >
+                        {[
+                          { label: "Bold", marker: "**", Icon: TextB },
+                          { label: "Italic", marker: "_", Icon: TextItalic },
+                          { label: "Code", marker: "`", Icon: Code },
+                        ].map(({ label, marker, Icon }) => (
+                          <button
+                            key={label}
+                            type="button"
+                            disabled={busy}
+                            onPointerDown={(event) => event.preventDefault()}
+                            onClick={() => formatSelection(marker)}
+                          >
+                            <Icon size={16} />
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <textarea
+                      id={`editor-field-${field.key}`}
+                      ref={
+                        request.collection === "stickers"
+                          ? noteInput
+                          : undefined
+                      }
+                      rows={5}
+                      required
+                      disabled={busy}
+                      value={String(values[field.key] ?? "")}
+                      onChange={(event) =>
+                        setValues({
+                          ...values,
+                          [field.key]: event.target.value,
+                        })
+                      }
+                    />
+                  </>
+                ) : (
+                  <input
+                    id={`editor-field-${field.key}`}
+                    autoFocus={field === fields[request.collection][0]}
+                    required={!field.optional}
+                    disabled={busy}
+                    type={field.type ?? "text"}
+                    min={field.min}
+                    max={field.max}
+                    step={
+                      field.type === "number"
+                        ? ["waist", "hips", "glutes", "max_price"].includes(
+                            field.key,
+                          )
+                          ? "any"
+                          : 1
+                        : undefined
+                    }
+                    value={
+                      field.type === "datetime-local"
+                        ? inputDate(values[field.key])
+                        : String(values[field.key] ?? "")
+                    }
+                    onChange={(event) =>
+                      setValues({
+                        ...values,
+                        [field.key]:
+                          field.type === "number"
+                            ? event.target.value === ""
+                              ? ""
+                              : Number(event.target.value)
+                            : field.type === "datetime-local"
+                              ? event.target.value
+                                ? new Date(event.target.value).toISOString()
+                                : ""
+                              : event.target.value,
+                      })
+                    }
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+          {request.collection === "books" && (
+            <section
+              className="editor-preview book-preview"
+              aria-label="Book cover preview"
+            >
+              <span className="editor-preview-label">
+                Your cover, as it will appear
+              </span>
+              <BookCover
+                book={{
+                  title: String(values.title ?? ""),
+                  author: String(values.author ?? ""),
+                  color: coverColor,
+                  text_color: coverTextColor,
+                }}
+              />
+              <div className="cover-contrast" aria-live="polite">
+                {coverContrast < 4.5 && (
+                  <>
+                    <p>
+                      This text may be hard to read ({coverContrast.toFixed(2)}
+                      :1 contrast; aim for at least 4.5:1).
+                    </p>
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        setValues((current) => ({
+                          ...current,
+                          text_color: suggestedTextColor,
+                        }))
+                      }
+                    >
+                      {suggestedTextColor === "#ffffff"
+                        ? "Use light text"
+                        : "Use dark text"}
+                    </button>
+                  </>
+                )}
+              </div>
+            </section>
+          )}
+          {request.collection === "stickers" && (
+            <section className="editor-preview">
+              <span className="editor-preview-label">
+                Your note, as it will appear
+              </span>
+              <div className="note-preview" inert aria-hidden="true">
+                <NotePaper
+                  note={previewNote}
+                  style={{ position: "relative", transform: "none" }}
                 />
-              ) : (
-                <input
-                  autoFocus={field === fields[request.collection][0]}
-                  required={!field.optional}
-                  type={field.type ?? "text"}
-                  min={field.min}
-                  max={field.max}
-                  step={field.type === "number" ? "any" : undefined}
-                  value={
-                    field.type === "datetime-local"
-                      ? inputDate(values[field.key])
-                      : String(values[field.key] ?? "")
-                  }
-                  onChange={(e) =>
-                    setValues({
-                      ...values,
-                      [field.key]:
-                        field.type === "number"
-                          ? Number(e.target.value)
-                          : field.type === "datetime-local"
-                            ? e.target.value
-                              ? new Date(e.target.value).toISOString()
-                              : ""
-                            : e.target.value,
-                    })
-                  }
-                />
-              )}
-            </label>
-          ))}
+              </div>
+            </section>
+          )}
         </div>
         {error && (
           <p className="error" role="alert">

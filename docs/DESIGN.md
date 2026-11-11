@@ -22,7 +22,7 @@ These references guide composition and material choices. Their photographs, cele
 - **Typography:** Cormorant Garamond supplies editorial display type; Great Vibes supplies the short wordmark and welcome accent; Manrope keeps interface controls and longer text readable. All fonts are locally served under OFL licenses.
 - **Composition:** a contrasting serif/script welcome and original satin/chrome emblem, a daily date-and-progress strip, a slim assistant action, varied working panels, and layered paper notes. Strong ornament lives around content rather than behind controls.
 - **Materials:** original transparent chrome-heart/satin-bow/pearl artwork; fine double rules, ticket notches, perforation, shallow paper shadows and translucent note tape. Notes retain their selectable paper colors.
-- **Interaction:** brief press/hover feedback, visible rose focus outlines, reduced-motion support, keyboard note positioning, mobile stacked notes and a compact mobile assistant launcher.
+- **Interaction:** brief press/hover feedback, visible rose focus outlines, reduced-motion support, keyboard note positioning, a shared scrollable/zoomable note canvas at every viewport and a compact mobile assistant launcher.
 - **Readability:** body data and progress labels use dark text; short script is decorative display only. Decorative artwork and pseudo-elements cannot intercept pointer input.
 
 Design calibration: visual variance 7/10, motion 2/10, information density 6/10, asset dependence 7/10, reference fidelity 9/10. These are design targets, not automated quality scores.
@@ -34,3 +34,11 @@ Herdr frontend owner changed the App composition and font imports; the lead owne
 The design skills informed the overhaul, typography, interaction polish and browser review. The user's reference direction takes precedence over generic skill prescriptions that forbid script/serif combinations, italics or iridescent materials. The user's existing instruction to work autonomously supersedes optional confirmation checkpoints.
 
 Before completion, inspect fresh desktop and mobile screenshots after the application, fonts and artwork are ready. Run the existing Playwright workflows to check task CRUD, note dragging/reload/editing, approval handling, focus persistence, responsive navigation and the extension. Record actual results in `VERIFICATION.md`.
+
+## Usability refinement
+
+The welcome composition now groups the heart closely with the heading and separates weather into temperature/condition, location and attribution. Shared spacing tokens use 4/8/12/16/24/32/48px; panel padding, headings, controls and grid gaps follow the same rhythm.
+
+Notes default to 180px and all saved notes remain on both board views. The board supports scrolling, zoom, fit, finding a note, pointer movement and keyboard movement. Rectangle, rounded, circle/capsule and ticket papers share safe formatting and exact measured geometry. The editor provides Bold/Italic/Code buttons and a live preview. Long circular notes grow into rounded capsules so text stays on paper.
+
+Focus and break durations are independently editable. Book-cover text and background colors preview in the same component used on the shelf. The overview shows completed workouts against an editable weekly target; body measurements remain in their dedicated view. Wishlist categories contain saved links and optional budgets; each wish opens its own relevant sample finds with explicitly fictional imagery. Other finds stay collapsed.

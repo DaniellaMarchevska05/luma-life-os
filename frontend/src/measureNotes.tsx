@@ -35,7 +35,7 @@ export async function measureNotes(
               key={note.id}
               note={note}
               style={{
-                width: NOTE_WIDTH,
+                width: note.width ?? NOTE_WIDTH,
                 maxWidth: "none",
                 position: "relative",
                 left: 0,

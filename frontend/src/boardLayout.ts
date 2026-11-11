@@ -1,5 +1,5 @@
-export const NOTE_WIDTH = 240;
-export const NOTE_GAP = 24;
+export const NOTE_WIDTH = 180;
+export const NOTE_GAP = 20;
 export interface NoteSize {
   width: number;
   height: number;

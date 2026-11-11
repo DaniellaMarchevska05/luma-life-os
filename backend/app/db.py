@@ -136,13 +136,13 @@ async def retrieve(db: AsyncSession, query: str, limit: int = 6) -> list[dict[st
 
 
 async def state(db: AsyncSession) -> dict[str, Any]:
-    from app.models import COLLECTIONS, Profile
+    from app.models import COLLECTIONS, Profile, read_data
 
     result: dict[str, Any] = {name: [] for name in COLLECTIONS}
     result["profile"] = Profile().model_dump(mode="json")
     for row in (await db.scalars(select(Record).order_by(Record.id))).all():
         if row.collection == "profile":
-            result["profile"] = row.data
+            result["profile"] = read_data(row.collection, row.data)
         elif row.collection in result:
-            result[row.collection].append({"id": row.id, **row.data})
+            result[row.collection].append({"id": row.id, **read_data(row.collection, row.data)})
     return result

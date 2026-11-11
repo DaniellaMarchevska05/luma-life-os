@@ -28,6 +28,7 @@ export interface Book {
   total_pages: number;
   color: string;
   status: "reading" | "finished" | "wishlist";
+  text_color?: string;
 }
 export interface Measurement {
   id: string;
@@ -50,13 +51,17 @@ export interface Sticker {
   x: number;
   y: number;
   rotation: number;
+  shape?: "rectangle" | "rounded" | "circle" | "ticket";
+  width?: number;
 }
 export interface Wish {
   id: string;
   title: string;
   query: string;
-  max_price: number;
+  max_price?: number | null;
   category: string;
+  url?: string | null;
+  image_url?: string | null;
 }
 export interface FocusSession {
   id: string;
@@ -68,6 +73,7 @@ export interface Profile {
   name: string;
   city: string;
   reading_goal: number;
+  weekly_workout_goal?: number;
 }
 export interface Collections {
   tasks: Task;
@@ -104,7 +110,12 @@ export interface Recommendation {
   currency: string;
   source: string;
   url: string;
-  image?: string;
+  image?: string | null;
+  image_index?: number | null;
+  wishlist_id?: string;
+  wishlist_title?: string;
+  query?: string;
+  image_alt?: string;
   reason: string;
   is_demo: boolean;
 }

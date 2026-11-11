@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from "@phosphor-icons/react";
 import type { FocusSession } from "./types";
+type Mode = "focus" | "break";
 type Timer = {
   id: string;
   startedAt: string;
@@ -16,8 +17,23 @@ type Timer = {
   remaining: number;
   endsAt: number | null;
   pending: boolean;
+  mode: Mode;
 };
 const KEY = "luma.focus.v1";
+const SETTINGS_KEY = "luma.focus.settings.v1";
+const validMinutes = (value: number) =>
+  Number.isInteger(value) && value >= 1 && value <= 240;
+function fresh(minutes: number, mode: Mode = "focus"): Timer {
+  return {
+    id: crypto.randomUUID(),
+    startedAt: new Date().toISOString(),
+    duration: minutes,
+    remaining: minutes * 60,
+    endsAt: null,
+    pending: false,
+    mode,
+  };
+}
 function readTimer(): Timer {
   try {
     const value = JSON.parse(
@@ -26,27 +42,39 @@ function readTimer(): Timer {
     if (
       value &&
       typeof value.id === "string" &&
-      Number.isFinite(value.duration) &&
-      value.duration > 0 &&
+      validMinutes(value.duration) &&
       Number.isFinite(value.remaining) &&
       value.remaining >= 0 &&
       (value.endsAt === null || Number.isFinite(value.endsAt))
-    )
-      return value;
+    ) {
+      // Older timers used a five-minute duration to identify a break.
+      return {
+        ...value,
+        mode:
+          value.mode === "break" || (!value.mode && value.duration === 5)
+            ? "break"
+            : "focus",
+      };
+    }
   } catch {
-    /* unavailable or malformed storage */
+    /* local timer remains usable without storage */
   }
   return fresh(25);
 }
-function fresh(minutes: number): Timer {
-  return {
-    id: crypto.randomUUID(),
-    startedAt: new Date().toISOString(),
-    duration: minutes,
-    remaining: minutes * 60,
-    endsAt: null,
-    pending: false,
-  };
+function readSettings(timer: Timer): Record<Mode, string> {
+  let settings = { focus: "25", break: "5" };
+  try {
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null");
+    if (
+      saved &&
+      validMinutes(Number(saved.focus)) &&
+      validMinutes(Number(saved.break))
+    )
+      settings = { focus: String(saved.focus), break: String(saved.break) };
+  } catch {
+    /* use defaults */
+  }
+  return { ...settings, [timer.mode]: String(timer.duration) };
 }
 export default function Focus({
   sessions,
@@ -58,18 +86,40 @@ export default function Focus({
   compact?: boolean;
 }) {
   const [timer, setTimer] = useState(readTimer);
+  const [draft, setDraft] = useState(() => readSettings(timer));
   const [now, setNow] = useState(Date.now);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
+  const completion = useRef(onComplete);
+  const durationsValid =
+    validMinutes(Number(draft.focus)) && validMinutes(Number(draft.break));
+  const locked = Boolean(timer.endsAt) || saving || timer.pending;
+  useEffect(() => {
+    completion.current = onComplete;
+  }, [onComplete]);
   useEffect(() => {
     try {
       localStorage.setItem(KEY, JSON.stringify(timer));
     } catch {
-      /* timer remains available for this tab */
+      /* unavailable storage */
     }
   }, [timer]);
+  useEffect(() => {
+    if (!durationsValid) return;
+    try {
+      localStorage.setItem(
+        SETTINGS_KEY,
+        JSON.stringify({
+          focus: Number(draft.focus),
+          break: Number(draft.break),
+        }),
+      );
+    } catch {
+      /* unavailable storage */
+    }
+  }, [draft, durationsValid]);
   useEffect(() => {
     if (!timer.endsAt) return;
     const interval = setInterval(() => setNow(Date.now()), 500);
@@ -78,10 +128,6 @@ export default function Focus({
   const remaining = timer.endsAt
     ? Math.max(0, Math.ceil((timer.endsAt - now) / 1000))
     : timer.remaining;
-  const completion = useRef(onComplete);
-  useEffect(() => {
-    completion.current = onComplete;
-  }, [onComplete]);
   useEffect(() => {
     if (!timer.endsAt || remaining > 0 || inFlight.current) return;
     inFlight.current = true;
@@ -90,7 +136,7 @@ export default function Focus({
       setError("");
     });
     const save =
-      timer.duration === 5
+      timer.mode === "break"
         ? Promise.resolve()
         : completion.current(
             {
@@ -102,7 +148,7 @@ export default function Focus({
           );
     save
       .then(() => {
-        setTimer({ ...fresh(timer.duration), remaining: 0 });
+        setTimer({ ...fresh(timer.duration, timer.mode), remaining: 0 });
         setSaved(true);
       })
       .catch((e) => {
@@ -119,15 +165,16 @@ export default function Focus({
     inFlight.current = true;
     setSaving(true);
     try {
-      await completion.current(
-        {
-          started_at: timer.startedAt,
-          duration: timer.duration,
-          completed: true,
-        },
-        timer.id,
-      );
-      setTimer({ ...fresh(timer.duration), remaining: 0 });
+      if (timer.mode === "focus")
+        await completion.current(
+          {
+            started_at: timer.startedAt,
+            duration: timer.duration,
+            completed: true,
+          },
+          timer.id,
+        );
+      setTimer({ ...fresh(timer.duration, timer.mode), remaining: 0 });
       setSaved(true);
       setError("");
     } catch (e) {
@@ -137,7 +184,22 @@ export default function Focus({
       inFlight.current = false;
     }
   }
+  function setDuration(mode: Mode, value: string) {
+    setDraft((d) => ({ ...d, [mode]: value }));
+    const minutes = Number(value);
+    if (validMinutes(minutes) && mode === timer.mode) {
+      setTimer(fresh(minutes, mode));
+      setSaved(false);
+    }
+  }
+  function changeMode(mode: Mode) {
+    if (locked || !durationsValid) return;
+    setTimer(fresh(Number(draft[mode]), mode));
+    setSaved(false);
+    setError("");
+  }
   function toggle() {
+    if (inFlight.current || timer.pending || !durationsValid) return;
     setSaved(false);
     setNow(Date.now());
     setTimer((t) =>
@@ -149,6 +211,10 @@ export default function Focus({
           }
         : {
             ...t,
+            id:
+              t.remaining === t.duration * 60 || t.remaining === 0
+                ? crypto.randomUUID()
+                : t.id,
             startedAt:
               t.remaining === t.duration * 60 || t.remaining === 0
                 ? new Date().toISOString()
@@ -158,7 +224,7 @@ export default function Focus({
           },
     );
   }
-  const percent = remaining / (timer.duration * 60);
+  const percent = Math.min(1, remaining / (timer.duration * 60));
   const today = sessions.filter(
     (s) =>
       s.completed &&
@@ -170,7 +236,23 @@ export default function Focus({
         <h2>
           <Headphones size={20} /> A moment of focus
         </h2>
-        <span className="small-label">JUST FOR YOU</span>
+        <span className="small-label">POMODORO</span>
+      </div>
+      <div className="focus-mode" role="group" aria-label="Timer mode">
+        <button
+          aria-pressed={timer.mode === "focus"}
+          onClick={() => changeMode("focus")}
+          disabled={locked || !durationsValid}
+        >
+          Focus
+        </button>
+        <button
+          aria-pressed={timer.mode === "break"}
+          onClick={() => changeMode("break")}
+          disabled={locked || !durationsValid}
+        >
+          Break
+        </button>
       </div>
       <div className="focus-ring">
         <svg viewBox="0 0 220 220" aria-hidden="true">
@@ -187,7 +269,7 @@ export default function Focus({
           <span
             className="timer"
             role="timer"
-            aria-label="Focus time remaining"
+            aria-label={`${timer.mode === "focus" ? "Focus" : "Break"} time remaining`}
           >
             {String(Math.floor(remaining / 60)).padStart(2, "0")}
             <span>:</span>
@@ -195,10 +277,14 @@ export default function Focus({
           </span>
           <span className="muted">
             {saved
-              ? "Beautifully done."
-              : timer.endsAt
-                ? "One thing at a time."
-                : "Make a little room."}
+              ? timer.mode === "break"
+                ? "Break finished."
+                : "Focus saved."
+              : timer.mode === "break"
+                ? "A little room to breathe."
+                : timer.endsAt
+                  ? "One thing at a time."
+                  : "Make a little room."}
           </span>
         </div>
       </div>
@@ -208,7 +294,7 @@ export default function Focus({
           aria-label="Reset focus timer"
           disabled={saving || timer.pending}
           onClick={() => {
-            setTimer(fresh(timer.duration));
+            setTimer(fresh(timer.duration, timer.mode));
             setSaved(false);
           }}
         >
@@ -217,7 +303,7 @@ export default function Focus({
         <button
           className="button dark"
           onClick={toggle}
-          disabled={saving || timer.pending}
+          disabled={saving || timer.pending || !durationsValid}
         >
           {timer.endsAt ? (
             <Pause weight="fill" />
@@ -228,30 +314,44 @@ export default function Focus({
           )}
           {saving
             ? "Saving…"
-            : timer.endsAt
-              ? timer.duration === 5
-                ? "Pause break"
-                : "Pause focus"
-              : timer.duration === 5
-                ? "Start break"
-                : "Start focus"}
+            : `${timer.endsAt ? "Pause" : "Start"} ${timer.mode}`}
         </button>
-        <select
-          aria-label="Focus duration"
-          disabled={Boolean(timer.endsAt) || saving || timer.pending}
-          value={timer.duration}
-          onChange={(e) => {
-            setTimer(fresh(Number(e.target.value)));
-            setSaved(false);
-          }}
-        >
-          {[5, 15, 25, 45, 60].map((n) => (
-            <option value={n} key={n}>
-              {n === 5 ? "5 min break" : `${n} min`}
-            </option>
-          ))}
-        </select>
       </div>
+      <div className="focus-settings">
+        <label>
+          Focus <span>minutes</span>
+          <input
+            aria-label="Focus minutes"
+            type="number"
+            inputMode="numeric"
+            min="1"
+            max="240"
+            step="1"
+            value={draft.focus}
+            disabled={locked}
+            onChange={(e) => setDuration("focus", e.target.value)}
+          />
+        </label>
+        <label>
+          Break <span>minutes</span>
+          <input
+            aria-label="Break minutes"
+            type="number"
+            inputMode="numeric"
+            min="1"
+            max="240"
+            step="1"
+            value={draft.break}
+            disabled={locked}
+            onChange={(e) => setDuration("break", e.target.value)}
+          />
+        </label>
+      </div>
+      {!durationsValid && (
+        <p className="error" role="alert">
+          Enter whole minutes from 1 to 240.
+        </p>
+      )}
       {(error || timer.pending) && (
         <div role="alert" className="error">
           {error || "Your completed session is waiting to be saved."}{" "}
@@ -260,10 +360,9 @@ export default function Focus({
           </button>
         </div>
       )}
-      {timer.duration === 5 && (
-        <p className="small muted">
-          A short Pomodoro break. Breaks do not count toward your focus
-          sessions.
+      {timer.mode === "break" && (
+        <p className="break-note">
+          Breaks are separate from your focus totals.
         </p>
       )}
       <p className="focus-foot">
@@ -271,29 +370,25 @@ export default function Focus({
         {today.reduce((sum, s) => sum + s.duration, 0)} mindful minutes
       </p>
       {!compact && (
-        <div className="extension-card">
-          <ShieldCheck size={28} />
-          <div>
-            <h3>A quieter corner of the internet</h3>
-            <p>
-              Pair your timer with the Luma Focus extension to block distracting
-              websites. In Chrome, open Extensions, turn on Developer mode,
-              choose “Load unpacked,” and select the repository’s extension
-              folder.
-            </p>
-            <a
-              href="https://github.com/DaniellaMarchevska05/luma-life-os/blob/feat/personal-life-os/extension/README.md"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Read extension setup <ArrowSquareOut />
-            </a>
-            <p className="small muted">
-              The extension is optional. This timer works independently and does
-              not sync blocking settings.
-            </p>
-          </div>
-        </div>
+        <details className="extension-card">
+          <summary>
+            <ShieldCheck size={20} /> Use the browser companion
+          </summary>
+          <p>
+            Block distracting websites and organize tabs during a separate
+            browser focus session.
+          </p>
+          <a
+            href="https://github.com/DaniellaMarchevska05/luma-life-os/blob/feat/personal-life-os/extension/README.md"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Set up the Chrome extension <ArrowSquareOut />
+          </a>
+          <p className="small muted">
+            The browser companion has its own timer and journal.
+          </p>
+        </details>
       )}
     </section>
   );

@@ -144,7 +144,7 @@ test("sticky note edits, dragging, and keyboard positioning survive reload", asy
   const startY = box!.y + box!.height / 2;
   await page.mouse.move(startX, startY);
   await page.mouse.down();
-  await page.mouse.move(startX + 48, startY - 24, { steps: 5 });
+  await page.mouse.move(startX + 48, startY + 24, { steps: 5 });
   await page.mouse.up();
   await expect
     .poll(async () => {
@@ -154,7 +154,7 @@ test("sticky note edits, dragging, and keyboard positioning survive reload", asy
       );
       return { x: note.x, y: note.y };
     })
-    .toEqual({ x: noteBefore.x + 64, y: noteBefore.y - 24 });
+    .toEqual({ x: noteBefore.x + 64, y: noteBefore.y + 24 });
   await page.reload();
   await navigate(page, "Thought board");
   await page
@@ -408,8 +408,15 @@ test("wishlist recommendations keep sample and external availability claims expl
   await page.getByLabel("Budget (EUR)").fill("48");
   await page.getByLabel("Category", { exact: true }).fill("Clothing");
   await save(page);
+  const wish = page.locator(".wish-card").filter({
+    has: page.getByRole("heading", {
+      name: "E2E Secondhand cardigan",
+      exact: true,
+    }),
+  });
+  await wish.locator("summary").click();
   await expect(
-    page.getByText("Sample inspiration, not live offers.", { exact: false }),
+    wish.getByText("Sample inspiration, not live offers.", { exact: false }),
   ).toBeVisible();
   const finds = await (
     await request.get("/api/shopping/recommendations")
@@ -517,6 +524,386 @@ test("long formatted notes remain fully on the board without colliding on creati
           return contained && separated;
         });
       }, titles),
+    )
+    .toBe(true);
+});
+
+test("four new notes remain accessible with formatting, shapes, sizing, and mobile placement", async ({
+  page,
+  request,
+}) => {
+  await navigate(page, "Thought board");
+  const shapes = ["rectangle", "rounded", "circle", "ticket"];
+  for (const [index, shape] of shapes.entries()) {
+    await page
+      .getByRole("button", { name: "Add note", exact: true })
+      .first()
+      .click();
+    await page
+      .getByLabel("Title", { exact: true })
+      .fill(`E2E Small thought ${index + 1}`);
+    const body = page.getByLabel("Your thoughts");
+    await body.fill("remember this");
+    await body.selectText();
+    await page.getByRole("button", { name: "Bold", exact: true }).click();
+    await expect(page.locator(".note-preview strong")).toHaveText(
+      "remember this",
+    );
+    await page.getByLabel("Note shape", { exact: true }).selectOption(shape);
+    await expect(page.locator(".note-preview .sticky")).toHaveAttribute(
+      "data-note-shape",
+      shape,
+    );
+    await expect(page.getByLabel("Note width (px)")).toHaveValue("180");
+    await save(page);
+  }
+  await page.reload();
+  const state = await (await request.get("/api/state")).json();
+  const created = state.stickers.filter((s: { title: string }) =>
+    s.title.startsWith("E2E Small thought"),
+  );
+  expect(created).toHaveLength(4);
+  // The dashboard must render every saved note, not only the first three.
+  await expect(page.locator(".board-preview .sticky")).toHaveCount(
+    state.stickers.length,
+  );
+  await page.locator(".board-preview .board-viewport").scrollIntoViewIfNeeded();
+  for (const n of created) {
+    await page.getByLabel("Find a note", { exact: true }).selectOption(n.id);
+    await expect(page.locator(`[data-note-id="${n.id}"]`)).toHaveCSS(
+      "width",
+      "180px",
+    );
+    await expect(
+      page.getByRole("button", { name: `Edit note ${n.title}`, exact: true }),
+    ).toBeInViewport();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await navigate(page, "Thought board");
+  const target = created[0];
+  await page.getByLabel("Find a note", { exact: true }).selectOption(target.id);
+  const handle = page.getByRole("button", {
+    name: `Move note ${target.title}; use arrow keys`,
+    exact: true,
+  });
+  await handle.focus();
+  await handle.press("ArrowDown");
+  await expect
+    .poll(
+      async () =>
+        (await (await request.get("/api/state")).json()).stickers.find(
+          (s: { id: string }) => s.id === target.id,
+        ).y,
+    )
+    .toBe(target.y + 16);
+  await page.reload();
+  await navigate(page, "Thought board");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await expect(page.locator(`[data-note-id="${target.id}"]`)).toHaveCSS(
+    "position",
+    "absolute",
+  );
+});
+
+test("book cover text and paper colors preview exactly and persist", async ({
+  page,
+  request,
+}) => {
+  await navigate(page, "My bookshelf");
+  await page.getByRole("button", { name: "Add book", exact: true }).click();
+  await page
+    .getByLabel("Book title", { exact: true })
+    .fill("E2E A pink chapter");
+  await page.getByLabel("Author", { exact: true }).fill("A. Reader");
+  await page.getByLabel("Cover color", { exact: true }).fill("#442233");
+  await page.getByLabel("Cover text color", { exact: true }).fill("#442233");
+  await expect(page.locator(".cover-contrast")).toContainText("1.00");
+  await page
+    .getByRole("button", { name: "Use light text", exact: true })
+    .click();
+  await expect(
+    page.getByLabel("Cover text color", { exact: true }),
+  ).toHaveValue("#ffffff");
+  await page.getByLabel("Cover text color", { exact: true }).fill("#fff0dd");
+  const preview = page
+    .getByRole("region", { name: "Book cover preview" })
+    .locator(".book-cover");
+  await expect(preview).toHaveCSS("background-color", "rgb(68, 34, 51)");
+  await expect(preview.locator("strong")).toHaveCSS(
+    "color",
+    "rgb(255, 240, 221)",
+  );
+  await expect(preview.locator("strong")).toHaveText("E2E A pink chapter");
+  await save(page);
+  await page.reload();
+  await navigate(page, "My bookshelf");
+  await expect(
+    page.locator(".book-cover").filter({ hasText: "E2E A pink chapter" }),
+  ).toHaveCSS("color", "rgb(255, 240, 221)");
+  const state = await (await request.get("/api/state")).json();
+  expect(
+    state.books.find(
+      (b: { title: string }) => b.title === "E2E A pink chapter",
+    ),
+  ).toMatchObject({ color: "#442233", text_color: "#fff0dd" });
+});
+
+test("custom focus and break lengths persist; breaks never become focus sessions", async ({
+  page,
+  request,
+}) => {
+  const before = await (await request.get("/api/state")).json();
+  const original = new Set(
+    before.focus_sessions.map((s: { id: string }) => s.id),
+  );
+  await navigate(page, "Focus time");
+  await page.getByLabel("Focus minutes", { exact: true }).fill("37");
+  await page.getByLabel("Break minutes", { exact: true }).fill("7");
+  await page.reload();
+  await navigate(page, "Focus time");
+  await expect(page.getByLabel("Focus minutes", { exact: true })).toHaveValue(
+    "37",
+  );
+  await expect(page.getByLabel("Break minutes", { exact: true })).toHaveValue(
+    "7",
+  );
+  await page.clock.install();
+  await page.getByRole("button", { name: "Break", exact: true }).click();
+  await page.getByRole("button", { name: "Start break", exact: true }).click();
+  await page.clock.fastForward(7 * 60 * 1000 + 1000);
+  await expect(
+    page.getByText("Break finished.", { exact: true }),
+  ).toBeVisible();
+  expect(
+    (await (await request.get("/api/state")).json()).focus_sessions.length,
+  ).toBe(before.focus_sessions.length);
+  await page.getByRole("button", { name: "Focus", exact: true }).click();
+  await page.getByLabel("Focus minutes", { exact: true }).fill("5");
+  await page.getByRole("button", { name: "Start focus", exact: true }).click();
+  await page.clock.fastForward(5 * 60 * 1000 + 1000);
+  await expect(page.getByText("Focus saved.", { exact: true })).toBeVisible();
+  const added = (
+    await (await request.get("/api/state")).json()
+  ).focus_sessions.filter((s: { id: string }) => !original.has(s.id));
+  expect(added).toHaveLength(1);
+  expect(added[0].duration).toBe(5);
+  await request.delete(`/api/focus_sessions/${added[0].id}`);
+});
+
+test("independently started timers use distinct identities while resume keeps its identity", async ({
+  page,
+  context,
+}) => {
+  await navigate(page, "Focus time");
+  const second = await context.newPage();
+  await second.goto("/");
+  await second.getByRole("heading", { name: "Your life, in bloom." }).waitFor();
+  await navigate(second, "Focus time");
+  await page.getByRole("button", { name: "Start focus", exact: true }).click();
+  const id = await page.evaluate(
+    () => JSON.parse(localStorage.getItem("luma.focus.v1")!).id,
+  );
+  await second
+    .getByRole("button", { name: "Start focus", exact: true })
+    .click();
+  const other = await second.evaluate(
+    () => JSON.parse(localStorage.getItem("luma.focus.v1")!).id,
+  );
+  expect(other).not.toBe(id);
+  // Let at least one second elapse, then pause/resume the same session.
+  await page.clock.install();
+  await page.clock.fastForward(2000);
+  await page.getByRole("button", { name: "Pause focus", exact: true }).click();
+  await page.getByRole("button", { name: "Start focus", exact: true }).click();
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem("luma.focus.v1")!).id,
+    ),
+  ).toBe(id);
+  await second.close();
+});
+
+test("dashboard shows completed workouts against an editable weekly plan", async ({
+  page,
+  request,
+}) => {
+  const original = (await (await request.get("/api/state")).json()).profile;
+  try {
+    await page
+      .getByRole("button", { name: "Edit weekly workout goal", exact: true })
+      .click();
+    await page.getByLabel("Weekly workout goal", { exact: true }).fill("4");
+    await save(page);
+    await page.reload();
+    await expect(page.locator(".workout-goal-stat")).toContainText("/ 4");
+    await expect(page.locator(".workout-goal-card")).not.toContainText(
+      /waist|glutes|hips|minutes/i,
+    );
+    expect(
+      (await (await request.get("/api/state")).json()).profile
+        .weekly_workout_goal,
+    ).toBe(4);
+  } finally {
+    await request.patch("/api/profile", { data: original });
+  }
+});
+
+test("saved wishlist links and categories have separate relevant expandable picture finds", async ({
+  page,
+  request,
+}) => {
+  const items = [
+    { title: "E2E Christmas tree", query: "christmas tree", index: 0 },
+    { title: "E2E Xmas pillow", query: "xmas pillow", index: 1 },
+  ];
+  for (const item of items) {
+    await navigate(page, "My wishlist");
+    await page.getByRole("button", { name: "Add wish", exact: true }).click();
+    await page.getByLabel("Item", { exact: true }).fill(item.title);
+    await page.getByLabel("What should Luma look for?").fill(item.query);
+    await page.getByLabel("Category", { exact: true }).fill("Seasonal home");
+    await page
+      .getByRole("textbox", { name: /^Saved link/ })
+      .fill(`https://example.com/${item.index}`);
+    await save(page);
+  }
+  await page.reload();
+  await navigate(page, "My wishlist");
+  await expect(
+    page.getByRole("heading", { name: "Seasonal home", exact: true }),
+  ).toBeVisible();
+  const cards = items.map((item) =>
+    page.locator(".wish-card").filter({
+      has: page.getByRole("heading", { name: item.title, exact: true }),
+    }),
+  );
+  await expect(page.locator(".wish-finds[open]")).toHaveCount(0);
+  for (const [i, item] of items.entries()) {
+    await expect(
+      cards[i].getByRole("link", { name: "Revisit saved link" }),
+    ).toHaveAttribute("href", `https://example.com/${item.index}`);
+    await cards[i].locator("summary").click();
+    await expect(
+      cards[i].locator(`.sample-image[data-image-index="${item.index}"]`),
+    ).toBeVisible();
+    await expect(page.locator(".wish-finds[open]")).toHaveCount(1);
+    await expect(
+      cards[i].getByText("Looking for:", { exact: false }),
+    ).toContainText(item.query);
+    const state = await (await request.get("/api/state")).json();
+    const wish = state.wishlist.find(
+      (w: { title: string }) => w.title === item.title,
+    );
+    expect(wish.max_price).toBeNull();
+    const finds = await (
+      await request.get(`/api/shopping/recommendations?wish_id=${wish.id}`)
+    ).json();
+    expect(finds.length).toBeGreaterThan(0);
+    expect(
+      finds.every(
+        (f: { wishlist_id: string; image_index: number; is_demo: boolean }) =>
+          f.wishlist_id === wish.id &&
+          f.image_index === item.index &&
+          f.is_demo,
+      ),
+    ).toBe(true);
+  }
+});
+
+test("a long circular note grows into a readable capsule without text escaping its paper", async ({
+  page,
+}) => {
+  await navigate(page, "Thought board");
+  await page
+    .getByRole("button", { name: "Add note", exact: true })
+    .first()
+    .click();
+  await page.getByLabel("Title", { exact: true }).fill("Tomorrow");
+  await page
+    .getByLabel("Your thoughts")
+    .fill("Remember to breathe and take a short walk outside. ".repeat(8));
+  await page.getByLabel("Note shape", { exact: true }).selectOption("circle");
+  await page.getByLabel("Note width (px)").fill("140");
+  await page.evaluate(() => document.fonts.ready);
+  expect(
+    await page.locator(".note-preview .sticky").evaluate((note) => {
+      const box = note.getBoundingClientRect();
+      const radius = parseFloat(getComputedStyle(note).borderTopLeftRadius);
+      if (box.height <= box.width || radius > box.width / 2 + 0.1) return false;
+      // Compare every visible glyph with the capsule's actual rounded endcaps.
+      for (const content of note.querySelectorAll("h3,.note-content")) {
+        const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+        let text: Node | null;
+        while ((text = walker.nextNode())) {
+          for (let i = 0; i < (text.textContent?.length ?? 0); i++) {
+            if (!text.textContent![i].trim()) continue;
+            const range = document.createRange();
+            range.setStart(text, i);
+            range.setEnd(text, i + 1);
+            const r = range.getBoundingClientRect();
+            const y = (r.top + r.bottom) / 2 - box.top;
+            const offset =
+              y < radius
+                ? radius - y
+                : y > box.height - radius
+                  ? y - (box.height - radius)
+                  : 0;
+            const inset = offset
+              ? radius -
+                Math.sqrt(Math.max(0, radius * radius - offset * offset))
+              : 0;
+            if (
+              r.left - box.left < inset - 1 ||
+              box.right - r.right < inset - 1
+            )
+              return false;
+          }
+        }
+      }
+      return true;
+    }),
+  ).toBe(true);
+  await page.keyboard.press("Escape");
+});
+
+test("fit all notes includes notes far below the initial canvas", async ({
+  page,
+  request,
+}) => {
+  const result = await request.post("/api/stickers", {
+    data: {
+      title: "E2E Far away idea",
+      content: "Still here",
+      x: 2400,
+      y: 9500,
+      width: 180,
+      shape: "ticket",
+    },
+  });
+  expect(result.ok()).toBe(true);
+  const note = await result.json();
+  await page.reload();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await navigate(page, "Thought board");
+  await page
+    .getByRole("button", { name: "Fit all notes", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.locator(`[data-note-id="${note.id}"]`).evaluate((paper) => {
+        const viewport = paper
+          .closest(".board-viewport")!
+          .getBoundingClientRect();
+        const box = paper.getBoundingClientRect();
+        return (
+          box.left >= viewport.left &&
+          box.right <= viewport.right &&
+          box.top >= viewport.top &&
+          box.bottom <= viewport.bottom
+        );
+      }),
     )
     .toBe(true);
 });

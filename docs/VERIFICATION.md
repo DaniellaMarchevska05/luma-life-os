@@ -1,5 +1,13 @@
 # Verification
 
+## Layout and workflow refinement — 11 November 2026
+
+- Backend: **41 tests passed including PostgreSQL/pgvector** in a temporary isolated database; no schema changes were required. New cases cover legacy JSON read compatibility, optional budgets, safe URLs, note widths/shapes, book text colors, weekly targets, item-specific recommendations and accurate image mapping.
+- Browser: **25 tests passed** in the final combined run, including fit-all coverage for notes far below the initial canvas. Coverage includes four-note dashboard visibility, actual drag/keyboard persistence, formatting and shape previews, long capsule containment, custom focus/break lengths, independent timer identities, book text/background persistence and contrast correction, weekly workout targets, saved wishlist links and separately expanded tree/pillow pictures.
+- ESLint, TypeScript/Vite production build, Ruff lint/format, strict Mypy, four extension unit tests, npm/pip dependency audits, Gitleaks source scan, Actionlint and Git whitespace checks passed.
+- Independent read-only browser review covered all ten views at 320/390/768/1440px with no page overflow or runtime errors. Long round notes use bounded circular endcaps; the editor offers an explicit draft-only text-color correction below 4.5:1 contrast. Existing data and note coordinates remain preserved.
+- CI results from the preceding revision became available: frontend and Docker build/Compose readiness passed. Backend/browser jobs failed before execution because the setup-uv action tag did not exist; the PR secret scan lacked pull-request read permission. The workflow now uses an API-verified v7 commit, minimal read permission and disabled PR comments. New revision results are tracked in PR #1.
+
 ## Reference-led redesign — 11 November 2026
 
 - Inspected all 23 supplied references; replaced the sage visual direction with the romantic editorial system documented in [DESIGN.md](DESIGN.md).
@@ -28,7 +36,7 @@ Herdr frontend and backend agents reviewed each other's implementation. All iden
 
 ## Remote and credential-dependent checks
 
-GitHub Actions is configured to test PostgreSQL/pgvector and fresh migrations, build both containers, and boot the complete Compose stack. Docker was unavailable on the local machine. GitHub runs were still queued without assigned jobs when this record was written; remote results must be checked in [PR #1](https://github.com/DaniellaMarchevska05/luma-life-os/pull/1). Container execution is pending, not a passed check.
+GitHub Actions is configured to test PostgreSQL/pgvector and fresh migrations, build both containers, and boot the complete Compose stack. Docker was unavailable on the local machine. GitHub subsequently completed container build and Compose readiness checks successfully on the prior revision. Current revision checks are recorded in [PR #1](https://github.com/DaniellaMarchevska05/luma-life-os/pull/1).
 
 No live OpenAI, Google Calendar, Notion, or Langfuse credentials were supplied. Their adapters and failure paths were tested using controlled provider responses; real account access and microphone-to-provider conversations remain setup-time checks. Live Open-Meteo weather was exercised successfully. Shopping remains an explicitly fictional catalogue with search links.
 

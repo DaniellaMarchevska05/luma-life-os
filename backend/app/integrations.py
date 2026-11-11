@@ -10,7 +10,7 @@ import httpx
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.catalogue import CATALOGUE
+from app.catalogue import CATALOGUE, FAMILY_ALIASES, ITEM_FAMILIES, ITEM_IMAGES
 from app.config import Settings
 from app.db import Document, Record, index_record
 from app.models import Event, Task
@@ -291,43 +291,66 @@ class Providers:
         }
 
 
-async def shopping(db: AsyncSession) -> list[dict[str, Any]]:
-    rows = (await db.scalars(select(Record).where(Record.collection == "wishlist"))).all()
+def product_family(text: str) -> str | None:
+    words = " " + " ".join(re.findall(r"\w+", text.lower())) + " "
+    for family, aliases in FAMILY_ALIASES.items():
+        if any(f" {alias} " in words for alias in aliases):
+            return family
+    return None
+
+
+async def shopping(db: AsyncSession, wish_id: str | None = None) -> list[dict[str, Any]]:
+    statement = select(Record).where(Record.collection == "wishlist").order_by(Record.id)
+    if wish_id is not None:
+        statement = statement.where(Record.id == wish_id)
+    rows = (await db.scalars(statement)).all()
     day = datetime.now(UTC).date().isoformat()
-    ranked: list[tuple[float, dict[str, Any]]] = []
-    for item in CATALOGUE:
-        searchable = set(
-            re.findall(
-                r"\w+", f"{item['title']} {item['brand']} {item['category']} {item['tags']}".lower()
+    results: list[dict[str, Any]] = []
+    for wish in rows:
+        title, query = str(wish.data["title"]), str(wish.data["query"])
+        family = product_family(query) or product_family(title)
+        words = set(re.findall(r"\w+", f"{title} {query}".lower()))
+        festive = bool(words & {"christmas", "xmas"})
+        budget = wish.data.get("max_price")
+        ranked: list[tuple[float, dict[str, Any]]] = []
+        for item in CATALOGUE:
+            item_id = str(item["id"])
+            if family is None or ITEM_FAMILIES[item_id] != family:
+                continue
+            searchable = set(
+                re.findall(r"\w+", f"{item['title']} {item['brand']} {item['tags']}".lower())
             )
-        )
-        best_score, reason = 0.0, "A sample secondhand discovery for today."
-        for wish in rows:
-            words = set(re.findall(r"\w+", f"{wish.data['title']} {wish.data['query']}".lower()))
-            overlap = len(words & searchable)
-            category = str(item["category"]).casefold() == wish.data["category"].casefold()
-            affordable = float(str(item["price"])) <= wish.data["max_price"]
-            score = (
-                overlap * 3
-                + int(category)
-                + (2 if affordable and overlap else 0)
-                - (2 if not affordable else 0)
+            if festive and not searchable & {"christmas", "xmas"}:
+                continue
+            affordable = budget is None or float(str(item["price"])) <= budget
+            score = len(words & searchable) * 3 + (2 if affordable else -2)
+            daily = (
+                int(hashlib.sha256(f"{day}:{wish.id}:{item_id}".encode()).hexdigest()[:8], 16)
+                / 0xFFFFFFFF
             )
-            if score > best_score:
-                best_score = score
-                reason = f"Matches {wish.data['title']}; {'within' if affordable else 'above'} your €{wish.data['max_price']:g} budget."
-        daily = int(hashlib.sha256(f"{day}:{item['id']}".encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
-        result = {
-            "id": "catalogue-" + str(item["id"]),
-            "title": f"{item['brand']} · {item['title']}",
-            "price": item["price"],
-            "currency": "EUR",
-            "source": "Sample secondhand catalogue",
-            "url": "https://www.vinted.cz/catalog?"
-            + urlencode({"search_text": f"{item['brand']} {item['title']}"}),
-            "reason": f"{reason} Sample condition: {item['condition']}. Illustrative price; search Vinted for current listings.",
-            "is_demo": True,
-        }
-        ranked.append((best_score + daily, result))
-    ranked.sort(key=lambda pair: pair[0], reverse=True)
-    return [item for _, item in ranked]
+            budget_reason = (
+                "No budget set."
+                if budget is None
+                else f"{'Within' if affordable else 'Above'} your €{budget:g} budget."
+            )
+            photo = ITEM_IMAGES.get(item_id)
+            result = {
+                "id": f"catalogue-{wish.id}-{item_id}",
+                "wishlist_id": wish.id,
+                "wishlist_title": title,
+                "query": query,
+                "title": f"{item['brand']} · {item['title']}",
+                "price": item["price"],
+                "currency": "EUR",
+                "source": "Sample secondhand catalogue",
+                "url": "https://www.vinted.cz/catalog?" + urlencode({"search_text": query}),
+                "image": "/art/shopping-samples.png" if photo else None,
+                "image_index": photo[0] if photo else None,
+                "image_alt": photo[1] if photo else "",
+                "reason": f"Matches {title}. {budget_reason} Sample condition: {item['condition']}. Illustrative price; search Vinted for current listings.",
+                "is_demo": True,
+            }
+            ranked.append((score + daily, result))
+        ranked.sort(key=lambda pair: pair[0], reverse=True)
+        results.extend(item for _, item in ranked)
+    return results

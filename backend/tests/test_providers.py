@@ -174,20 +174,22 @@ def test_websocket_unauthorized(tmp_path: Path) -> None:
 
 def test_shopping_personalization_and_daily_stability(client: TestClient) -> None:
     first = client.get("/api/shopping/recommendations").json()
-    assert len(first) >= 15 and all(x["is_demo"] for x in first)
+    assert first and all(x["is_demo"] for x in first)
     assert first == client.get("/api/shopping/recommendations").json()
     assert any(word in first[0]["title"].lower() for word in ("mug", "lamp", "cup"))
-    client.post(
+    wish = client.post(
         "/api/wishlist",
         json={
-            "title": "Cotton cardigan COS",
-            "query": "cotton cardigan knit sweater COS",
+            "title": "Dusty rose knit cardigan",
+            "query": "dusty rose cardigan knit sweater",
             "max_price": 40,
             "category": "Clothing",
         },
     )
-    updated = client.get("/api/shopping/recommendations").json()
-    assert "cardigan" in updated[0]["title"].lower()
+    updated = client.get(
+        "/api/shopping/recommendations", params={"wish_id": wish.json()["id"]}
+    ).json()
+    assert updated and all("cardigan" in item["title"].lower() for item in updated)
 
 
 def test_live_structured_plan_approval(client: TestClient) -> None:

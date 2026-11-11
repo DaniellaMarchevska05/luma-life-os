@@ -150,6 +150,18 @@ async def seed(db: AsyncSession, demo_data: bool) -> None:
                 "max_price": 90,
                 "category": "Home",
             },
+            {
+                "title": "A little Xmas tree",
+                "query": "small artificial Christmas tree",
+                "max_price": 40,
+                "category": "Home",
+            },
+            {
+                "title": "Christmas pillow",
+                "query": "Christmas embroidered pillow",
+                "max_price": 20,
+                "category": "Home",
+            },
         ],
         "focus_sessions": [
             {

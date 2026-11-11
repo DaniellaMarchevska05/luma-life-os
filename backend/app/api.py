@@ -36,6 +36,7 @@ from app.models import (
     Checkin,
     Login,
     Profile,
+    ShoppingRecommendation,
 )
 
 
@@ -267,9 +268,11 @@ async def sync(provider: str, request: Request) -> dict[str, Any]:
     return result
 
 
-@router.get("/shopping/recommendations")
-async def recommendations(request: Request) -> list[dict[str, Any]]:
-    return await shopping(request.state.db)
+@router.get("/shopping/recommendations", response_model=list[ShoppingRecommendation])
+async def recommendations(request: Request, wish_id: str | None = None) -> list[dict[str, Any]]:
+    if wish_id is not None:
+        await get_record(request.state.db, "wishlist", wish_id)
+    return await shopping(request.state.db, wish_id)
 
 
 @router.get("/assistant/status")

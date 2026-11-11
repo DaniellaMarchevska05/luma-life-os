@@ -1,5 +1,9 @@
 import { Fragment } from "react";
-import type { ButtonHTMLAttributes, HTMLAttributes } from "react";
+import type {
+  ButtonHTMLAttributes,
+  HTMLAttributes,
+  CSSProperties,
+} from "react";
 import { DotsSix, PencilSimple } from "@phosphor-icons/react";
 import type { Sticker } from "./types";
 
@@ -35,7 +39,8 @@ export default function NotePaper({
   editProps,
   ...articleProps
 }: {
-  note: Pick<Sticker, "id" | "title" | "content" | "color">;
+  note: Pick<Sticker, "id" | "title" | "content" | "color"> &
+    Partial<Pick<Sticker, "shape" | "width">>;
   saving?: boolean;
   moveProps?: ButtonHTMLAttributes<HTMLButtonElement>;
   editProps?: ButtonHTMLAttributes<HTMLButtonElement>;
@@ -43,7 +48,14 @@ export default function NotePaper({
   return (
     <article
       {...articleProps}
-      className={`sticky ${note.color}`}
+      className={`sticky ${note.color} shape-${note.shape ?? "rectangle"}`}
+      style={
+        {
+          "--note-width": `${note.width ?? 180}px`,
+          ...articleProps.style,
+        } as CSSProperties
+      }
+      data-note-shape={note.shape ?? "rectangle"}
       data-note-id={note.id}
       aria-busy={saving}
     >
@@ -66,7 +78,7 @@ export default function NotePaper({
         </button>
       </div>
       <h3>{note.title}</h3>
-      <p>
+      <p className="note-content">
         <FormattedNote content={note.content} />
       </p>
       <span className="note-footer">

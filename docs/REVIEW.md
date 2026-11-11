@@ -19,3 +19,9 @@ Final evidence and limitations are recorded in [verification](VERIFICATION.md). 
 After locating and inspecting the 23 actual visual references, the frontend owner reworked the welcome composition and font imports; the lead replaced the visual system and created the original satin/chrome artwork. The backend owner independently checked reference fidelity, readable contrast, mobile metrics, navigation and decorative layers.
 
 Larger editorial note headings exposed underestimated note heights. Frontend replaced character-count estimates with shared safe markup measured after font loading, actual rotated geometry, observed canvas sizing, and final-payload placement. Review then found and fixed an auth-generation race across measurement awaits. The final browser suite passed all 17 tests, including long formatted notes contained within the canvas without creation collisions.
+
+## Layout and workflow refinement review
+
+Lead took explicit ownership of Board, NotePaper, rendered geometry and Focus while frontend owned App/Editor/BookCover/WishlistView and backend owned data/provider changes. Herdr review found and corrected stale auth-generation updates, colliding wishlist cache keys, cross-tab idle timer identities, fit-all height handling, an oversized intrinsic dashboard grid, ellipse text escaping, unreadable custom cover combinations and unsupported photo provenance. Default note width is 180px; all notes are rendered, with shared canvas access rather than a hidden three-note subset.
+
+Backend defaults hydrate legacy records without rewriting JSON. Six generated product illustrations map only to their exact fictional subjects; unpictured catalogue variants were removed. Unknown product families yield an explicit empty result. The photograph sheet, API identity and expanded wish label are covered by tests. External links open searches, never fabricated live listings.
