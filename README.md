@@ -72,7 +72,8 @@ This is intentionally a **single-owner** application. Production requires authen
 ## Verify
 
 ```sh
-uv run --directory backend ruff check app tests
+uv run --directory backend ruff check app tests migrations
+uv run --directory backend ruff format --check app tests migrations
 uv run --directory backend mypy app
 uv run --directory backend pytest -q
 npm --prefix frontend run lint

@@ -30,6 +30,12 @@ jobs:
       - run: uv run --directory backend ruff check app tests migrations
       - run: uv run --directory backend ruff format --check app tests migrations
       - run: uv run --directory backend mypy app
+      - name: Validate fresh PostgreSQL migration and schema
+        run: |
+          uv run --directory backend alembic upgrade head
+          uv run --directory backend alembic check
+        env:
+          DATABASE_URL: postgresql+asyncpg://luma:ci-only-local-password@localhost:5432/luma_test
       - run: uv run --directory backend pytest -q
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://luma:ci-only-local-password@localhost:5432/luma_test
