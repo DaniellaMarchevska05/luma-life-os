@@ -1,6 +1,6 @@
 # Integration and review log
 
-Herdr roles: lead `w2:p1` owns repository, infrastructure, extension, integration tests and release; frontend `w2:p5` owns `frontend/`; backend `w2:p6` owns `backend/`. Changes use one shared feature branch and disjoint file ownership. Review feedback is sent through Herdr CLI with explicit file ownership retained.
+Herdr roles: lead `w2:p1` owns repository, infrastructure, extension, integration tests, release, and `frontend/src/styles.css`; frontend `w2:p5` owns the remaining `frontend/` files; backend `w2:p6` owns `backend/`. Changes use one shared feature branch and disjoint file ownership. Stylesheet ownership was explicitly transferred to the lead before editing. Review feedback is sent through Herdr CLI with explicit file ownership retained.
 
 ## Lead review findings and resolutions
 
@@ -12,4 +12,4 @@ Herdr roles: lead `w2:p1` owns repository, infrastructure, extension, integratio
 - Dependency audit found a moderate minimatch advisory in frontend developer tooling. Requested a compatible patched dependency plus lint/build verification rather than an unreviewed forced downgrade.
 - Source secret scan initially found no secrets. Final tracked-content and Git history scans are recorded with the release verification.
 
-Final evidence and any unresolved limitations are recorded in `docs/VERIFICATION.md` after testing. Do not interpret this work log as a claim that unrun checks passed.
+Final evidence and limitations are recorded in [verification](VERIFICATION.md). Do not interpret this work log as a claim that unrun checks passed.

@@ -2,6 +2,8 @@
 
 A personal AI life OS: a quiet home for plans, focus, books, movement, habits, things to learn, and things worth waiting for. React and TypeScript meet a persistent FastAPI backend, with an action-taking LangGraph assistant and a Chrome focus companion.
 
+![Luma running with sample daily plans, habits, reading and notes](docs/images/overview.png)
+
 ## Run it
 
 Requirements: Node 24+ and [uv](https://docs.astral.sh/uv/getting-started/installation/). uv installs Python 3.12 automatically.
@@ -86,6 +88,8 @@ npm run test:e2e
 Playwright starts the app if it is not already running. Tests exercise persistence, task CRUD, note positioning, reading validation, assistant approval, focus timers, responsive navigation, and a real unpacked Chromium extension. The backend suite includes provider failure cases, authentication, idempotency, evaluation fixtures, and optional PostgreSQL tests using `TEST_DATABASE_URL`.
 
 CI also checks dependencies and secrets, builds containers, and starts the PostgreSQL-backed Docker stack. CodeQL is configured; private repository analysis requires GitHub Code Security and `CODEQL_ENABLED=true`. Container releases publish immutable SHA tags to GHCR on version tags or manual dispatch.
+
+See [verification results and limits](docs/VERIFICATION.md) for the checks actually run.
 
 ## Project map
 

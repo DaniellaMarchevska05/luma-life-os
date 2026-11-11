@@ -8,7 +8,10 @@ async function navigate(page: Page, name: string) {
   if (await menu.isVisible()) await menu.click();
   await page
     .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name, exact: true })
+    .getByRole("button", {
+      name: name === "Ask Luma" ? "Ask Luma AI" : name,
+      exact: true,
+    })
     .click();
 }
 async function save(page: Page) {
@@ -52,7 +55,9 @@ test("task create, complete, reload, edit, and delete persists through API", asy
     .first()
     .click();
   await page.getByLabel("Task", { exact: true }).fill("E2E Read in the park");
-  await page.getByLabel("Priority", { exact: true }).selectOption("high");
+  await page
+    .getByRole("combobox", { name: "Priority", exact: true })
+    .selectOption("high");
   await save(page);
   await page
     .getByRole("button", {
@@ -98,7 +103,7 @@ test("task create, complete, reload, edit, and delete persists through API", asy
   ).toHaveCount(0);
 });
 
-test("sticky note edits and keyboard positioning survive reload", async ({
+test("sticky note edits, dragging, and keyboard positioning survive reload", async ({
   page,
   request,
 }) => {
@@ -129,6 +134,27 @@ test("sticky note edits and keyboard positioning survive reload", async ({
         .x;
     })
     .toBe(noteBefore.x + 16);
+  await expect(
+    page.locator(`[data-note-id="${noteBefore.id}"]`),
+  ).toHaveAttribute("aria-busy", "false");
+  await handle.scrollIntoViewIfNeeded();
+  const box = await handle.boundingBox();
+  expect(box).not.toBeNull();
+  const startX = box!.x + box!.width / 2;
+  const startY = box!.y + box!.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + 48, startY + 24, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => {
+      const data = await (await request.get("/api/state")).json();
+      const note = data.stickers.find(
+        (s: { id: string }) => s.id === noteBefore.id,
+      );
+      return { x: note.x, y: note.y };
+    })
+    .toEqual({ x: noteBefore.x + 64, y: noteBefore.y + 24 });
   await page.reload();
   await navigate(page, "Thought board");
   await page
@@ -390,4 +416,41 @@ test("wishlist recommendations keep sample and external availability claims expl
   ).json();
   expect(finds.length).toBeGreaterThan(0);
   expect(finds.every((f: { is_demo: boolean }) => f.is_demo)).toBe(true);
+});
+
+test("a pending focus save remains retryable after reload and saves once", async ({
+  page,
+  request,
+}) => {
+  const before = await (await request.get("/api/state")).json();
+  const previous = new Set(
+    before.focus_sessions.map((s: { id: string }) => s.id),
+  );
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "luma.focus.v1",
+      JSON.stringify({
+        id: crypto.randomUUID(),
+        startedAt: new Date().toISOString(),
+        duration: 25,
+        remaining: 0,
+        endsAt: null,
+        pending: true,
+      }),
+    ),
+  );
+  await page.reload();
+  await navigate(page, "Focus time");
+  await page.getByRole("button", { name: "Retry save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Retry save", exact: true }),
+  ).toHaveCount(0);
+  const after = await (await request.get("/api/state")).json();
+  const added = after.focus_sessions.filter(
+    (s: { id: string }) => !previous.has(s.id),
+  );
+  expect(added).toHaveLength(1);
+  expect(added[0]).toMatchObject({ duration: 25, completed: true });
+  for (const session of added)
+    await request.delete(`/api/focus_sessions/${session.id}`);
 });

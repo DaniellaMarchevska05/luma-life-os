@@ -21,3 +21,6 @@ coverage/
 .DS_Store
 .local/
 artifacts/
+
+.playwright-mcp/
+*.tsbuildinfo
