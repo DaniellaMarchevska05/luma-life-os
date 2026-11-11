@@ -1,5 +1,14 @@
 # Verification
 
+## Reference-led redesign — 11 November 2026
+
+- Inspected all 23 supplied references; replaced the sage visual direction with the romantic editorial system documented in [DESIGN.md](DESIGN.md).
+- **17 Playwright tests passed** on the redesigned application, including the new long-title/formatted-note collision and canvas-containment regression. Mouse dragging, keyboard movement, reload/edit, approvals, task CRUD, focus recovery, responsive layouts and the real extension remained green.
+- ESLint, TypeScript/Vite production build, npm audit (zero known vulnerabilities), four extension unit tests, whitespace checks and Gitleaks source scan passed.
+- Independent review cleared reported high/medium findings. Functional progress labels are at least 12px; reviewed text contrast ranged from 6.08:1 to 13.37:1. The mobile assistant launcher is 48px with accessible text retained.
+- Note creation measures the final safe rendered markup after fonts load; canvas height and drag bounds use actual rotated dimensions. Existing saved positions are preserved. Retry payloads remain stable, and session-generation checks prevent a save paused for measurement from resuming after logout.
+- Fresh [desktop preview](images/overview-preview.png) and [mobile preview](images/mobile.png) were captured from the running application after fonts and artwork loaded. Backend code was unchanged by the redesign; its earlier PostgreSQL verification below remains the recorded backend evidence.
+
 ## Local acceptance — 11 November 2026
 
 - Backend: **30 Pytest tests passed**, including the PostgreSQL/pgvector integration test. Fixtures cover AI action evaluations, authentication, approval replay/staleness, idempotency, provider failures, retrieval, and mocked realtime tool approval.

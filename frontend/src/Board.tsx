@@ -1,7 +1,16 @@
-import { Fragment, useRef, useState, useSyncExternalStore } from "react";
-import { DotsSix, PencilSimple, Plus, PushPin } from "@phosphor-icons/react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Plus, PushPin } from "@phosphor-icons/react";
 import type { Sticker } from "./types";
-import { noteHeight } from "./boardLayout";
+import NotePaper from "./NotePaper";
+import {
+  NOTE_GAP,
+  NOTE_WIDTH,
+  noteBounds,
+  noteMovementBounds,
+  renderedNoteSize,
+} from "./boardLayout";
+import type { NotePosition, NoteSize } from "./boardLayout";
+
 const stackedQuery = "(max-width: 899px)";
 function subscribeViewport(listener: () => void) {
   const query = window.matchMedia(stackedQuery);
@@ -9,31 +18,7 @@ function subscribeViewport(listener: () => void) {
   return () => query.removeEventListener("change", listener);
 }
 const isStacked = () => window.matchMedia(stackedQuery).matches;
-type Position = { x: number; y: number };
-function FormattedNote({ content }: { content: string }) {
-  return (
-    <>
-      {content.split("\n").map((line, lineIndex) => (
-        <Fragment key={lineIndex}>
-          {lineIndex > 0 && <br />}
-          {line
-            .split(/(\*\*[^*]+\*\*|_[^_]+_|`[^`]+`)/g)
-            .map((part, index) =>
-              part.startsWith("**") && part.endsWith("**") ? (
-                <strong key={index}>{part.slice(2, -2)}</strong>
-              ) : part.startsWith("_") && part.endsWith("_") ? (
-                <em key={index}>{part.slice(1, -1)}</em>
-              ) : part.startsWith("`") && part.endsWith("`") ? (
-                <code key={index}>{part.slice(1, -1)}</code>
-              ) : (
-                <Fragment key={index}>{part}</Fragment>
-              ),
-            )}
-        </Fragment>
-      ))}
-    </>
-  );
-}
+
 export default function Board({
   notes,
   onEdit,
@@ -49,23 +34,61 @@ export default function Board({
 }) {
   const board = useRef<HTMLDivElement>(null);
   const stacked = useSyncExternalStore(subscribeViewport, isStacked);
+  const [sizes, setSizes] = useState<Record<string, NoteSize>>({});
   const [frontNote, setFrontNote] = useState<string | null>(null);
-  const [positions, setPositions] = useState<Record<string, Position>>({});
-  const positionsRef = useRef<Record<string, Position>>({});
+  const [positions, setPositions] = useState<Record<string, NotePosition>>({});
+  const positionsRef = useRef<Record<string, NotePosition>>({});
   const [dragging, setDragging] = useState<string | null>(null);
   const [saving, setSaving] = useState<string[]>([]);
   const pending = useRef(new Set<string>());
-  const drag = useRef<{
-    id: string;
-    pointerX: number;
-    pointerY: number;
-    x: number;
-    y: number;
-    maxX: number;
-    maxY: number;
-  } | null>(null);
+  const drag = useRef<
+    | ({
+        id: string;
+        pointerX: number;
+        pointerY: number;
+        x: number;
+        y: number;
+      } & ReturnType<typeof noteMovementBounds>)
+    | null
+  >(null);
   const [error, setError] = useState("");
-  function moveLocally(id: string, position: Position) {
+
+  useEffect(() => {
+    const canvas = board.current;
+    if (!canvas) return;
+    let active = true;
+    const measure = () => {
+      if (!active) return;
+      const next: Record<string, NoteSize> = {};
+      canvas
+        .querySelectorAll<HTMLElement>("[data-note-id]")
+        .forEach((element) => {
+          if (element.getClientRects().length)
+            next[element.dataset.noteId!] = renderedNoteSize(element);
+        });
+      setSizes((previous) =>
+        Object.keys(previous).length === Object.keys(next).length &&
+        Object.entries(next).every(
+          ([id, size]) =>
+            previous[id]?.width === size.width &&
+            previous[id]?.height === size.height,
+        )
+          ? previous
+          : next,
+      );
+    };
+    const observer = new ResizeObserver(measure);
+    canvas
+      .querySelectorAll<HTMLElement>("[data-note-id]")
+      .forEach((element) => observer.observe(element));
+    void document.fonts.ready.then(measure);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [notes, compact, stacked]);
+
+  function moveLocally(id: string, position: NotePosition) {
     positionsRef.current = { ...positionsRef.current, [id]: position };
     setPositions(positionsRef.current);
   }
@@ -75,7 +98,7 @@ export default function Board({
     positionsRef.current = next;
     setPositions(next);
   }
-  async function persist(note: Sticker, position: Position) {
+  async function persist(note: Sticker, position: NotePosition) {
     if (pending.current.has(note.id)) return;
     pending.current.add(note.id);
     setSaving([...pending.current]);
@@ -95,6 +118,26 @@ export default function Board({
       clearPosition(note.id);
     }
   }
+  function movementBounds(element: HTMLElement, note: Sticker) {
+    const canvas = board.current!;
+    const paper = element.closest<HTMLElement>("[data-note-id]")!;
+    return noteMovementBounds(
+      { width: canvas.clientWidth, height: canvas.clientHeight },
+      renderedNoteSize(paper),
+      note.rotation,
+    );
+  }
+  const canvasHeight = Math.max(
+    560,
+    ...notes.map(
+      (note) =>
+        noteBounds({
+          ...note,
+          ...(positions[note.id] ?? {}),
+          ...(sizes[note.id] ?? { width: NOTE_WIDTH, height: 0 }),
+        }).bottom + NOTE_GAP,
+    ),
+  );
   return (
     <section className={`board-section ${compact ? "compact" : ""}`}>
       <div className="section-heading">
@@ -114,12 +157,7 @@ export default function Board({
         ref={board}
         style={
           !compact && !stacked
-            ? {
-                minHeight: Math.max(
-                  560,
-                  ...notes.map((note) => note.y + noteHeight(note) + 32),
-                ),
-              }
+            ? { minHeight: canvasHeight, overflow: "auto" }
             : undefined
         }
       >
@@ -132,10 +170,10 @@ export default function Board({
         {(compact ? notes.slice(0, 3) : notes).map((note, index) => {
           const position = positions[note.id] ?? { x: note.x, y: note.y };
           return (
-            <article
+            <NotePaper
               key={note.id}
-              className={`sticky ${note.color}`}
-              data-note-id={note.id}
+              note={note}
+              saving={saving.includes(note.id)}
               onFocusCapture={() => setFrontNote(note.id)}
               onPointerDownCapture={() => setFrontNote(note.id)}
               style={
@@ -151,126 +189,93 @@ export default function Board({
                           : index + 1,
                     }
               }
-              aria-busy={saving.includes(note.id)}
-            >
-              <div className="sticky-top">
-                <button
-                  className="drag-handle"
-                  aria-label={`Move note ${note.title}; use arrow keys`}
-                  aria-disabled={compact || saving.includes(note.id)}
-                  title="Drag to move. Or focus and use arrow keys."
-                  onPointerDown={(e) => {
-                    if (compact || pending.current.has(note.id)) return;
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    const bounds = board.current!.getBoundingClientRect();
-                    drag.current = {
-                      id: note.id,
-                      pointerX: e.clientX,
-                      pointerY: e.clientY,
-                      x: position.x,
-                      y: position.y,
-                      maxX: Math.max(0, bounds.width - 240),
-                      maxY: Math.max(0, bounds.height - 220),
-                    };
-                    setDragging(note.id);
-                  }}
-                  onPointerMove={(e) => {
-                    const d = drag.current;
-                    if (!d || d.id !== note.id) return;
-                    moveLocally(note.id, {
-                      x: Math.max(
-                        0,
-                        Math.min(d.maxX, d.x + e.clientX - d.pointerX),
+              moveProps={{
+                "aria-disabled": compact || stacked || saving.includes(note.id),
+                onPointerDown: (e) => {
+                  if (compact || stacked || pending.current.has(note.id))
+                    return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  drag.current = {
+                    id: note.id,
+                    pointerX: e.clientX,
+                    pointerY: e.clientY,
+                    x: position.x,
+                    y: position.y,
+                    ...movementBounds(e.currentTarget, note),
+                  };
+                  setDragging(note.id);
+                },
+                onPointerMove: (e) => {
+                  const d = drag.current;
+                  if (!d || d.id !== note.id) return;
+                  moveLocally(note.id, {
+                    x: Math.max(
+                      d.minX,
+                      Math.min(d.maxX, d.x + e.clientX - d.pointerX),
+                    ),
+                    y: Math.max(
+                      d.minY,
+                      Math.min(d.maxY, d.y + e.clientY - d.pointerY),
+                    ),
+                  });
+                },
+                onPointerCancel: () => {
+                  drag.current = null;
+                  setDragging(null);
+                  clearPosition(note.id);
+                },
+                onPointerUp: () => {
+                  if (drag.current?.id !== note.id) return;
+                  drag.current = null;
+                  setDragging(null);
+                  void persist(note, positionsRef.current[note.id] ?? position);
+                },
+                onKeyDown: (e) => {
+                  if (
+                    compact ||
+                    stacked ||
+                    ![
+                      "ArrowUp",
+                      "ArrowDown",
+                      "ArrowLeft",
+                      "ArrowRight",
+                    ].includes(e.key)
+                  )
+                    return;
+                  e.preventDefault();
+                  if (pending.current.has(note.id)) return;
+                  const current = positionsRef.current[note.id] ?? position;
+                  const bounds = movementBounds(e.currentTarget, note);
+                  void persist(note, {
+                    x: Math.max(
+                      bounds.minX,
+                      Math.min(
+                        bounds.maxX,
+                        current.x +
+                          (e.key === "ArrowLeft"
+                            ? -16
+                            : e.key === "ArrowRight"
+                              ? 16
+                              : 0),
                       ),
-                      y: Math.max(
-                        0,
-                        Math.min(d.maxY, d.y + e.clientY - d.pointerY),
+                    ),
+                    y: Math.max(
+                      bounds.minY,
+                      Math.min(
+                        bounds.maxY,
+                        current.y +
+                          (e.key === "ArrowUp"
+                            ? -16
+                            : e.key === "ArrowDown"
+                              ? 16
+                              : 0),
                       ),
-                    });
-                  }}
-                  onPointerCancel={() => {
-                    drag.current = null;
-                    setDragging(null);
-                    clearPosition(note.id);
-                  }}
-                  onPointerUp={() => {
-                    if (drag.current?.id !== note.id) return;
-                    drag.current = null;
-                    setDragging(null);
-                    void persist(
-                      note,
-                      positionsRef.current[note.id] ?? position,
-                    );
-                  }}
-                  onKeyDown={(e) => {
-                    if (
-                      compact ||
-                      ![
-                        "ArrowUp",
-                        "ArrowDown",
-                        "ArrowLeft",
-                        "ArrowRight",
-                      ].includes(e.key)
-                    )
-                      return;
-                    e.preventDefault();
-                    if (pending.current.has(note.id)) return;
-                    const current = positionsRef.current[note.id] ?? position;
-                    void persist(note, {
-                      x: Math.max(
-                        0,
-                        Math.min(
-                          Math.max(
-                            0,
-                            (board.current?.clientWidth ?? 800) - 240,
-                          ),
-                          current.x +
-                            (e.key === "ArrowLeft"
-                              ? -16
-                              : e.key === "ArrowRight"
-                                ? 16
-                                : 0),
-                        ),
-                      ),
-                      y: Math.max(
-                        0,
-                        Math.min(
-                          Math.max(
-                            0,
-                            (board.current?.clientHeight ?? 600) - 220,
-                          ),
-                          current.y +
-                            (e.key === "ArrowUp"
-                              ? -16
-                              : e.key === "ArrowDown"
-                                ? 16
-                                : 0),
-                        ),
-                      ),
-                    });
-                  }}
-                >
-                  <DotsSix size={20} />
-                </button>
-                <button
-                  className="icon-button"
-                  disabled={saving.includes(note.id)}
-                  aria-label={`Edit note ${note.title}`}
-                  onClick={() => onEdit(note)}
-                >
-                  <PencilSimple size={16} />
-                </button>
-              </div>
-              <h3>{note.title}</h3>
-              <p>
-                <FormattedNote content={note.content} />
-              </p>
-              <span className="note-footer">
-                {saving.includes(note.id)
-                  ? "saving your note…"
-                  : "a little note to self"}
-              </span>
-            </article>
+                    ),
+                  });
+                },
+              }}
+              editProps={{ onClick: () => onEdit(note) }}
+            />
           );
         })}
       </div>

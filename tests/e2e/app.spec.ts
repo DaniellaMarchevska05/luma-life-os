@@ -22,7 +22,7 @@ const prefix = "E2E ";
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Your day, at your pace." }),
+    page.getByRole("heading", { name: "Your life, in bloom." }),
   ).toBeVisible();
 });
 test.afterEach(async ({ request }) => {
@@ -144,7 +144,7 @@ test("sticky note edits, dragging, and keyboard positioning survive reload", asy
   const startY = box!.y + box!.height / 2;
   await page.mouse.move(startX, startY);
   await page.mouse.down();
-  await page.mouse.move(startX + 48, startY + 24, { steps: 5 });
+  await page.mouse.move(startX + 48, startY - 24, { steps: 5 });
   await page.mouse.up();
   await expect
     .poll(async () => {
@@ -154,7 +154,7 @@ test("sticky note edits, dragging, and keyboard positioning survive reload", asy
       );
       return { x: note.x, y: note.y };
     })
-    .toEqual({ x: noteBefore.x + 64, y: noteBefore.y + 24 });
+    .toEqual({ x: noteBefore.x + 64, y: noteBefore.y - 24 });
   await page.reload();
   await navigate(page, "Thought board");
   await page
@@ -453,4 +453,70 @@ test("a pending focus save remains retryable after reload and saves once", async
   expect(added[0]).toMatchObject({ duration: 25, completed: true });
   for (const session of added)
     await request.delete(`/api/focus_sessions/${session.id}`);
+});
+
+test("long formatted notes remain fully on the board without colliding on creation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.evaluate(() => document.fonts.ready);
+  await navigate(page, "Thought board");
+  const titles = ["E2E " + "W".repeat(140), "E2E A second collected thought"];
+  for (const [index, title] of titles.entries()) {
+    await page
+      .getByRole("button", { name: "Add note", exact: true })
+      .first()
+      .click();
+    await page.getByLabel("Title", { exact: true }).fill(title);
+    await page
+      .getByLabel("Your thoughts")
+      .fill(
+        index === 0
+          ? Array.from(
+              { length: 22 },
+              (_, i) =>
+                `**Remember ${i + 1}** — _take your time_ and keep learning.`,
+            ).join("\n")
+          : "A little room for another thought.",
+      );
+    await save(page);
+  }
+  await page.reload();
+  await navigate(page, "Thought board");
+  await page.evaluate(() => document.fonts.ready);
+  await expect
+    .poll(async () =>
+      page.evaluate((targetTitles) => {
+        const board = document.querySelector(
+          ".board-section:not(.compact) .sticky-board",
+        )!;
+        const bounds = board.getBoundingClientRect();
+        const notes = [...board.querySelectorAll<HTMLElement>(".sticky")];
+        const selected = notes.filter((note) =>
+          targetTitles.includes(note.querySelector("h3")!.textContent!),
+        );
+        if (selected.length !== 2) return false;
+        return selected.every((note) => {
+          const rect = note.getBoundingClientRect();
+          const contained =
+            rect.left >= bounds.left &&
+            rect.right <= bounds.right &&
+            rect.top >= bounds.top &&
+            rect.bottom <= bounds.bottom;
+          const separated = notes
+            .filter((other) => other !== note)
+            .every((other) => {
+              const r = other.getBoundingClientRect();
+              return (
+                rect.right <= r.left ||
+                rect.left >= r.right ||
+                rect.bottom <= r.top ||
+                rect.top >= r.bottom
+              );
+            });
+          return contained && separated;
+        });
+      }, titles),
+    )
+    .toBe(true);
 });

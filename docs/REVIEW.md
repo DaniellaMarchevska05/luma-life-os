@@ -13,3 +13,9 @@ Herdr roles: lead `w2:p1` owns repository, infrastructure, extension, integratio
 - Source secret scan initially found no secrets. Final tracked-content and Git history scans are recorded with the release verification.
 
 Final evidence and limitations are recorded in [verification](VERIFICATION.md). Do not interpret this work log as a claim that unrun checks passed.
+
+## Reference-led redesign review
+
+After locating and inspecting the 23 actual visual references, the frontend owner reworked the welcome composition and font imports; the lead replaced the visual system and created the original satin/chrome artwork. The backend owner independently checked reference fidelity, readable contrast, mobile metrics, navigation and decorative layers.
+
+Larger editorial note headings exposed underestimated note heights. Frontend replaced character-count estimates with shared safe markup measured after font loading, actual rotated geometry, observed canvas sizing, and final-payload placement. Review then found and fixed an auth-generation race across measurement awaits. The final browser suite passed all 17 tests, including long formatted notes contained within the canvas without creation collisions.

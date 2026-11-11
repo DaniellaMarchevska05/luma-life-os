@@ -1,6 +1,6 @@
 # Luma — a little more you
 
-A personal AI life OS: a quiet home for plans, focus, books, movement, habits, things to learn, and things worth waiting for. React and TypeScript meet a persistent FastAPI backend, with an action-taking LangGraph assistant and a Chrome focus companion.
+A personal AI life OS with a romantic editorial workspace for plans, focus, books, movement, habits, things to learn, and things worth waiting for. React and TypeScript meet a persistent FastAPI backend, with an action-taking LangGraph assistant and a Chrome focus companion.
 
 ![Luma running with sample daily plans, habits, reading and notes](docs/images/overview.png)
 
@@ -103,6 +103,6 @@ See [verification results and limits](docs/VERIFICATION.md) for the checks actua
 
 ## Delivery notes
 
-The supplied reference folder contained engineering standards but no visual images. Luma's warm editorial design is original. No live provider credentials or hosting account were required to build and test local functionality. Credential-dependent calls must be verified against your own account after setup; examples are never presented as proof those services ran.
+The interface follows the user's 23 visual references: blush stationery, editorial serif and script typography, satin/chrome artwork, celestial accents and scrapbook notes. The references guided the design; their third-party images are not distributed. See [design rationale](docs/DESIGN.md). No live provider credentials or hosting account were required to build and test local functionality. Credential-dependent calls must be verified against your own account after setup; examples are never presented as proof those services ran.
 
-Assets: Manrope is self-hosted under the SIL Open Font License; Phosphor icons are MIT licensed. See [asset credits](docs/ASSETS.md).
+Assets: Manrope, Cormorant Garamond and Great Vibes are self-hosted under the SIL Open Font License; Phosphor icons are MIT licensed. The satin/chrome artwork is original. See [asset credits](docs/ASSETS.md).

@@ -24,7 +24,7 @@ import {
   ShoppingBag,
   Sparkle,
   SquaresFour,
-  Sun,
+  StarFour,
   Target,
   TrendUp,
   X,
@@ -46,11 +46,13 @@ import type {
   Task,
   Book,
   Measurement,
+  Sticker,
 } from "./types";
 import { resolveColor } from "./colors";
 import { currentStreak } from "./insights";
 import { clearChatSession } from "./chatSession";
 import { nextNotePosition } from "./boardLayout";
+import { measureNotes } from "./measureNotes";
 import Editor from "./Editor";
 import type { EditorRequest } from "./Editor";
 import Focus from "./Focus";
@@ -283,12 +285,18 @@ export default function App() {
   const [extraError, setExtraError] = useState("");
   const [password, setPassword] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
+  const noteCreateRequest = useRef<{
+    key: string;
+    input: string;
+    payload: Record<string, unknown>;
+  } | null>(null);
   const authGeneration = useRef(0);
   const authActive = useRef(true);
   useEffect(() => {
     const expire = () => {
       authGeneration.current++;
       authActive.current = false;
+      noteCreateRequest.current = null;
       clearChatSession();
       setUnauthorized(true);
       setState(undefined);
@@ -412,22 +420,64 @@ export default function App() {
   }
   async function save(data: Record<string, unknown>, key: string) {
     if (!editor) return;
+    const generation = authGeneration.current;
+    const ensureCurrentSession = () => {
+      if (generation !== authGeneration.current || !authActive.current) {
+        throw new Error(
+          "Your session changed. Reopen the editor after signing in.",
+        );
+      }
+    };
+    ensureCurrentSession();
     const id = editor.item && "id" in editor.item ? editor.item.id : undefined;
     const path =
       editor.collection === "profile"
         ? "/profile"
         : `/${editor.collection}${id ? `/${id}` : ""}`;
+    let payload = data;
+    if (editor.collection === "stickers" && !id) {
+      const input = JSON.stringify(data);
+      if (
+        noteCreateRequest.current?.key === key &&
+        noteCreateRequest.current.input === input
+      ) {
+        payload = noteCreateRequest.current.payload;
+      } else {
+        const existing = (await api<AppState>("/state")).stickers;
+        ensureCurrentSession();
+        const candidate = {
+          ...data,
+          id: "luma-candidate",
+        } as unknown as Sticker;
+        const canvas = document.querySelector<HTMLElement>(
+          ".board-section:not(.compact) .sticky-board",
+        );
+        const measured = await measureNotes([...existing, candidate]);
+        ensureCurrentSession();
+        const position = nextNotePosition(
+          existing.map((note) => ({ ...note, ...measured.get(note.id)! })),
+          { ...measured.get(candidate.id)!, rotation: candidate.rotation },
+          canvas?.clientWidth ?? 800,
+        );
+        payload = { ...data, ...position };
+        noteCreateRequest.current = { key, input, payload };
+      }
+    }
+    ensureCurrentSession();
     await api(
       path,
       editor.collection === "profile" || id ? "PATCH" : "POST",
-      data,
+      payload,
       key,
     );
-    await refresh().catch(() =>
+    ensureCurrentSession();
+    await refresh().catch(() => {
+      ensureCurrentSession();
       setError(
         "Saved successfully, but your workspace could not refresh. Use Retry to reload it.",
-      ),
-    );
+      );
+    });
+    ensureCurrentSession();
     setToast(
       id || editor.collection === "profile"
         ? "Changes saved."
@@ -466,14 +516,7 @@ export default function App() {
     }
   }
   function edit(collection: Collection, item?: Item) {
-    const canvas = document.querySelector<HTMLElement>(
-      ".board-section:not(.compact) .sticky-board",
-    );
-    const initialValues =
-      collection === "stickers" && !item
-        ? nextNotePosition(state?.stickers ?? [], canvas?.clientWidth ?? 800)
-        : undefined;
-    setEditor({ collection, item, initialValues });
+    setEditor({ collection, item });
   }
   const today = localDate();
   const date = new Date();
@@ -621,8 +664,10 @@ export default function App() {
           }}
         >
           <span className="brand">
-            <Asterisk weight="bold" />
-            luma<span>®</span>
+            <span className="brand-wordmark">luma</span>
+            <sup className="brand-registration" aria-hidden="true">
+              ®
+            </sup>
           </span>
           <h2>Welcome to your space.</h2>
           <p className="muted">Enter your password to settle in.</p>
@@ -670,10 +715,12 @@ export default function App() {
             navigate("overview");
           }}
         >
-          <Asterisk weight="bold" size={34} />
-          luma<span>®</span>
+          <span className="brand-wordmark">luma</span>
+          <sup className="brand-registration" aria-hidden="true">
+            ®
+          </sup>
         </a>
-        <p className="sidebar-tagline">A little more you.</p>
+        <p className="sidebar-tagline">YOUR PERSONAL UNIVERSE</p>
         <div className="workspace-label">YOUR PERSONAL SPACE</div>
         <nav aria-label="Main navigation">
           {nav.map((item) => (
@@ -694,13 +741,17 @@ export default function App() {
         </nav>
         <div className="sidebar-bottom">
           <div className="sidebar-note">
-            <Sun size={30} weight="thin" />
+            <div className="sidebar-stars" aria-hidden="true">
+              <StarFour size={12} weight="fill" />
+              <StarFour size={20} weight="thin" />
+              <StarFour size={12} weight="fill" />
+            </div>
             <p>
-              You don’t have to do it all.
+              There is a whole universe
               <br />
-              <strong>Just what matters.</strong>
+              <strong>waiting to bloom in you.</strong>
             </p>
-            <span>MAKE SPACE FOR YOURSELF</span>
+            <span>A LITTLE NOTE TO YOURSELF</span>
           </div>
           <button
             className={`nav-item ${view === "settings" ? "active" : ""}`}
@@ -802,68 +853,93 @@ export default function App() {
             </div>
           ) : (
             <>
-              <div className="page-heading">
-                <div>
-                  <span className="eyebrow">
-                    {view === "overview"
-                      ? `${date.getHours() < 12 ? "GOOD MORNING" : date.getHours() < 18 ? "GOOD AFTERNOON" : "GOOD EVENING"}, ${state.profile.name.toUpperCase()}`
-                      : "YOUR PERSONAL STUDIO"}
-                  </span>
-                  <h1>
-                    {pageCopy[view][0]}
-                    {view === "overview" && (
-                      <span className="greeting-flower">
-                        <Asterisk weight="thin" />
-                      </span>
-                    )}
-                  </h1>
-                  <p>{pageCopy[view][1]}</p>
-                </div>
-                {view === "overview" ? (
-                  <div className="weather">
-                    <CloudSun size={44} weight="thin" />
-                    <div>
-                      <strong>
-                        {weather?.temperature != null
-                          ? `${Math.round(weather.temperature)}°`
-                          : "—°"}
-                      </strong>
-                      <span>{weather?.condition ?? "Weather unavailable"}</span>
-                      <small>
-                        {weather?.city ?? state.profile.city}
-                        {weather?.source === "demo" ? " · Sample weather" : ""}
-                      </small>
-                      <a
-                        className="small muted"
-                        href="https://open-meteo.com/"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Weather by Open-Meteo
-                      </a>
+              {view === "overview" ? (
+                <section
+                  className="editorial-hero"
+                  aria-labelledby="editorial-welcome"
+                >
+                  <div className="editorial-copy">
+                    <span className="eyebrow">{`${date.getHours() < 12 ? "GOOD MORNING" : date.getHours() < 18 ? "GOOD AFTERNOON" : "GOOD EVENING"}, ${state.profile.name.toUpperCase()}`}</span>
+                    <h1
+                      id="editorial-welcome"
+                      className="hero-title"
+                      aria-label="Your life, in bloom."
+                    >
+                      <span className="hero-title-line">Your life,</span>{" "}
+                      <span className="hero-title-script">in bloom.</span>
+                    </h1>
+                    <p className="hero-subtitle">
+                      A space for everything you’re becoming.
+                    </p>
+                    <div className="weather editorial-weather">
+                      <CloudSun size={44} weight="thin" />
+                      <div>
+                        <strong>
+                          {weather?.temperature != null
+                            ? `${Math.round(weather.temperature)}°`
+                            : "—°"}
+                        </strong>
+                        <span>
+                          {weather?.condition ?? "Weather unavailable"}
+                        </span>
+                        <small>
+                          {weather?.city ?? state.profile.city}
+                          {weather?.source === "demo"
+                            ? " · Sample weather"
+                            : ""}
+                        </small>
+                        <a
+                          className="small muted"
+                          href="https://open-meteo.com/"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Weather by Open-Meteo
+                        </a>
+                      </div>
                     </div>
                   </div>
-                ) : addForView[view] ? (
-                  <button
-                    className="button dark"
-                    onClick={() => edit(addForView[view]!)}
-                  >
-                    <Plus size={18} />
-                    Add{" "}
-                    {view === "books"
-                      ? "book"
-                      : view === "habits"
-                        ? "ritual"
-                        : view === "board"
-                          ? "note"
-                          : view === "shopping"
-                            ? "wish"
-                            : view === "wellness"
-                              ? "workout"
-                              : "task"}
-                  </button>
-                ) : null}
-              </div>
+                  <div className="editorial-art">
+                    <img
+                      src="/art/heart-ribbon.png"
+                      alt=""
+                      aria-hidden="true"
+                      fetchPriority="high"
+                    />
+                    <span className="hero-edition">
+                      VOL. 01 / THE EVERYDAY EDIT
+                    </span>
+                  </div>
+                </section>
+              ) : (
+                <div className="page-heading">
+                  <div>
+                    <span className="eyebrow">YOUR PERSONAL UNIVERSE</span>
+                    <h1>{pageCopy[view][0]}</h1>
+                    <p>{pageCopy[view][1]}</p>
+                  </div>
+                  {addForView[view] && (
+                    <button
+                      className="button dark"
+                      onClick={() => edit(addForView[view]!)}
+                    >
+                      <Plus size={18} />
+                      Add{" "}
+                      {view === "books"
+                        ? "book"
+                        : view === "habits"
+                          ? "ritual"
+                          : view === "board"
+                            ? "note"
+                            : view === "shopping"
+                              ? "wish"
+                              : view === "wellness"
+                                ? "workout"
+                                : "task"}
+                    </button>
+                  )}
+                </div>
+              )}
               {error && (
                 <div className="error global-error" role="alert">
                   <span>{error}</span>
@@ -884,7 +960,54 @@ export default function App() {
               )}
               {view === "overview" && (
                 <>
-                  <div className="day-banner">
+                  <section
+                    className="daily-ribbon"
+                    aria-label="Today at a glance"
+                  >
+                    <div className="daily-date">
+                      <span className="daily-weekday">
+                        {date.toLocaleDateString("en-GB", { weekday: "long" })}
+                      </span>
+                      <time dateTime={today}>
+                        {date.toLocaleDateString("en-GB", {
+                          day: "numeric",
+                          month: "long",
+                          year: "numeric",
+                        })}
+                      </time>
+                    </div>
+                    <dl className="daily-metrics">
+                      <div className="daily-metric">
+                        <dt>Tasks left</dt>
+                        <dd>
+                          {state.tasks.filter((task) => !task.completed).length}
+                        </dd>
+                      </div>
+                      <div className="daily-metric">
+                        <dt>Rituals today</dt>
+                        <dd>
+                          {
+                            state.habits.filter((habit) =>
+                              habit.days.includes(today),
+                            ).length
+                          }
+                          <span className="metric-total">
+                            {" "}
+                            / {state.habits.length}
+                          </span>
+                        </dd>
+                      </div>
+                      <div className="daily-metric">
+                        <dt>Reading pages</dt>
+                        <dd>
+                          {state.books
+                            .reduce((pages, book) => pages + book.pages, 0)
+                            .toLocaleString("en-GB")}
+                        </dd>
+                      </div>
+                    </dl>
+                  </section>
+                  <div className="day-banner intention-banner">
                     <span className="banner-icon">
                       <Sparkle size={23} />
                     </span>
@@ -1800,6 +1923,7 @@ export default function App() {
                         try {
                           authGeneration.current++;
                           authActive.current = false;
+                          noteCreateRequest.current = null;
                           clearChatSession();
                           await api("/auth/logout", "POST");
                           setEditor(undefined);
