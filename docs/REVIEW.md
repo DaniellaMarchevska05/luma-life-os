@@ -1,0 +1,15 @@
+# Integration and review log
+
+Herdr roles: lead `w2:p1` owns repository, infrastructure, extension, integration tests and release; frontend `w2:p5` owns `frontend/`; backend `w2:p6` owns `backend/`. Changes use one shared feature branch and disjoint file ownership. Review feedback is sent through Herdr CLI with explicit file ownership retained.
+
+## Lead review findings and resolutions
+
+- Initial assistant scope was task-only. Requested typed cross-application plans and evaluations for events, notes, habits, books and the remaining lifecycle collections.
+- Initial realtime bridge was conversational only. Requested an `app_command` tool through the same validated workflow, mandatory approval for voice mutations, and a custom response event rendered by the frontend. No voice approval tool is exposed.
+- Initial shopping suggestions merely echoed wishlist budgets. Requested a labelled sample secondhand catalogue with daily ranking, relevant searches and no claim of live prices or availability.
+- Semantic seed colors were being passed to native CSS/color inputs. Requested a palette mapping in the frontend and valid hex for imported event colors.
+- Requested safe limited inline note formatting without raw HTML, keyboard positioning, and retry-safe persistence.
+- Dependency audit found a moderate minimatch advisory in frontend developer tooling. Requested a compatible patched dependency plus lint/build verification rather than an unreviewed forced downgrade.
+- Source secret scan initially found no secrets. Final tracked-content and Git history scans are recorded with the release verification.
+
+Final evidence and any unresolved limitations are recorded in `docs/VERIFICATION.md` after testing. Do not interpret this work log as a claim that unrun checks passed.

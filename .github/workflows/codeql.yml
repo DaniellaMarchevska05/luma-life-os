@@ -1,0 +1,24 @@
+name: CodeQL
+on:
+  push:
+    branches: ["feat/**", main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  security-events: write
+jobs:
+  analyze:
+    # Private repositories need GitHub Code Security. Set CODEQL_ENABLED=true after enabling it.
+    if: github.event.repository.private == false || vars.CODEQL_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        language: [javascript-typescript, python]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@v3

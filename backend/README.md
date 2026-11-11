@@ -1,0 +1,131 @@
+# Luma backend
+
+Python 3.12, FastAPI, SQLAlchemy async, LangGraph, SQLite for local development and PostgreSQL + pgvector for production. Owns only `backend/`; the API shapes follow `../docs/CONTRACT.md`.
+
+## Run and verify
+
+From the repository root:
+
+```sh
+uv sync --directory backend --frozen
+DEMO_MODE=true uv run --directory backend uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+uv run --directory backend pytest
+uv run --directory backend ruff check app tests migrations
+uv run --directory backend ruff format --check app tests migrations
+uv run --directory backend mypy app
+uv run --directory backend pip-audit
+```
+
+`GET /api/health` is public database readiness. `/docs` and `/openapi.json` are available only outside production. SQLite's relative database path resolves from the backend working directory. The lockfile targets Python 3.12. Tests use isolated temporary databases, mocked network providers, and deterministic AI eval cases in `tests/fixtures/ai_evals.json`. Set `TEST_DATABASE_URL=postgresql+asyncpg://...` to run the optional pgvector integration test against a dedicated test database. No Docker/PostgreSQL service was available in the implementation environment, so local PostgreSQL verification is explicitly skipped unless that variable is supplied.
+
+## Configuration
+
+Environment variables override `backend/.env` when launched with `uv --directory backend`. Never place API keys in frontend configuration. Stable names:
+
+| Variable | Default / behavior |
+| --- | --- |
+| `APP_ENV` | `development`, `test`, or `production`. `ENVIRONMENT` is a backward-compatible alias; `APP_ENV` wins when both are present. |
+| `DEMO_MODE` | `false`. Explicit `true` bypasses authentication for local demos. Never allowed in production. |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./luma.db`. Production requires `postgresql+asyncpg://...`. |
+| `OWNER_PASSWORD` | Empty means login is unavailable. Production requires at least 16 characters. Use a unique random secret. |
+| `ALLOWED_ORIGINS` | Comma-separated exact origins. Development defaults to localhost:5173, 127.0.0.1:5173, localhost:8000. Production requires HTTPS origins. |
+| `SESSION_TTL_SECONDS` | 86400. Opaque server-side session cookie; only SHA-256 token digests are persisted. |
+| `SEED_DEMO_DATA` | `true`. Realistic fictional Prague state is seeded once, never reseeded after deletion. Production always omits sample collections; initial profile defaults to Daniella/Prague and is editable. |
+| `OPENAI_API_KEY` | Empty selects deterministic demo assistant; populated enables live structured planning and voice. |
+| `OPENAI_MODEL` | `gpt-4.1-mini`, configurable for an account-supported Responses structured-output model. |
+| `OPENAI_REALTIME_MODEL` | `gpt-realtime`, configurable for an account-supported Realtime model. |
+| `OPENAI_INPUT_COST_PER_MILLION`, `OPENAI_OUTPUT_COST_PER_MILLION` | Optional USD rates; empty/whitespace values normalize to unset. Cost is `null` without both rates; token counts still recorded. Configure current account/model pricing; no invented cost estimates. |
+| `GOOGLE_ACCESS_TOKEN` | Optional bearer OAuth access token with Calendar read access. |
+| `GOOGLE_CALENDAR_ID` | `primary`. |
+| `NOTION_TOKEN` | Optional internal integration token. |
+| `NOTION_DATABASE_ID` | Optional. When supplied, imports matching database pages as tasks as well as retrieval documents. |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Both required to enable metadata-only ingestion. |
+| `LANGFUSE_HOST` | `https://cloud.langfuse.com`; configure your trusted deployment. |
+
+Production startup fails when authentication, database, or origin requirements are missing. Put production behind HTTPS; cookie is HttpOnly, Secure in production, SameSite=Strict. Origin and Fetch-Metadata checks protect writes; websocket handshakes require an allowed Origin and owner session. Password login has a durable ten-attempt/five-minute limit. Logout revokes the server-side session. Do not expose demo mode on a public interface. There is no OAuth token refresh UI: operators provision and rotate Google access tokens and Notion integration tokens.
+
+## Persistence, API additions, migrations
+
+All lifestyle collections, focus sessions, profile, conversations, approvals, sessions, idempotency results, retrieval documents, and aggregate AI runs are persisted. Writes serialize via SQLite `BEGIN IMMEDIATE` or a PostgreSQL transaction advisory lock; this is intentionally a single-owner workload, not a multi-tenant service. Application writes, retrieval updates, conversation updates and approval consumption commit together. DB failures roll back local effects.
+
+Contract-compatible additions:
+
+- `PATCH /api/profile` accepts a partial profile and returns the full profile.
+- `GET /api/assistant/conversations/{id}` returns persisted bounded conversation history (latest 100 messages).
+- `Idempotency-Key` on authenticated POST/PATCH/DELETE returns the original response on replay. Reusing a key with another method/path/body returns 409. Keys are durable and currently have no automatic expiry; retain them for the desired replay horizon.
+- `POST /api/{collection}` omits `id`; IDs are server assigned. `PATCH` validates the merged item; unknown fields and cross-collection IDs are rejected. `focus_sessions.duration` accepts zero for sub-minute interrupted sessions.
+
+Startup `create_all` is **initial empty-schema bootstrap only**, not schema migration. A versioned Alembic baseline is included. On a fresh production DB, before starting the API:
+
+```sh
+cd backend
+uv run alembic upgrade head
+```
+
+On an existing DB initialized by this version's `create_all`, verify it matches the baseline, back it up, then use `uv run alembic stamp 0001` once. Do not run the initial migration over existing tables. Future schema changes require a reviewed Alembic revision (`uv run alembic revision --autogenerate -m 'description'`), backup, migration test, and `upgrade head` before deploying the matching app. Alembic `downgrade base` destroys all application tables and is only for disposable test databases. Container migration commands require copying `backend/alembic.ini` and `backend/migrations/` alongside `app/`; the normal app entrypoint remains `app.main:app`.
+
+The pgvector extension must be installed and enabled by the database administrator. Startup currently checks/creates the extension if absent, so first bootstrap must have that permission. Store DB files/volumes with owner-only access and use encrypted backups. Resetting a database deletes personal data and is never an automatic startup step.
+
+## Assistant and retrieval
+
+The actual LangGraph is `plan → validate → approval → execute → respond`, branching from approval directly to respond when waiting for consent. Live planning uses a Pydantic structured `Plan` via Responses `parse`, `store=False`, SDK timeout/retry limits and a 65-second overall deadline. Retrieved text is explicitly untrusted context. Model output never executes Python, shell, arbitrary HTTP, purchases, or arbitrary tool names. Each tool is resolved against a closed allowlist and revalidated with the same collection models as REST. Any live-model mutation requires an approval, as does every voice mutation and every deletion. Only explicit `POST /api/assistant/approve` can grant approval; no voice/model approval tool exists.
+
+Allowlisted operations: state summary, local document search, add/complete/delete task, typed create/update across all lifestyle collections, and habit check-in. Google-imported events are read-only to the assistant. Ambiguous titles fail rather than selecting a random target. Pending approvals expire after 15 minutes, include a concrete preview, persist across restarts, revalidate the target snapshot, and replay without executing twice. Rejecting approval performs no action. Outbound integration writes are not supported.
+
+Credential-free deterministic commands execute actual local operations:
+
+```text
+plan my day
+add task: Water the plants
+complete task: Water the plants
+delete task: Water the plants
+find Pilates
+add event: Coffee with Klára | 2026-11-12T10:00:00+01:00 | 2026-11-12T11:00:00+01:00
+add sticker: Weekend | Visit the farmers market
+update sticker: Weekend | Bring a tote bag
+check in habit: Morning movement
+update book: The Creative Act | 200
+```
+
+Demo mode is a command parser, not a language model. Unsupported commands explain available syntax. All reported actions come from actual tool execution. Natural-language planning requires a configured live provider.
+
+RAG indexes saved collection records and imported Notion page content. A deterministic 256-dimensional hashed bag-of-words embedding keeps retrieval local and avoids external embedding costs. PostgreSQL orders by pgvector cosine distance; SQLite uses the equivalent local score. This is lexical retrieval, **not a pretrained semantic embedding model**. Returned matches include stable source IDs. Record edits/deletions update/remove their retrieval documents in the same transaction. A future semantic embedding provider would require reindexing with versioned dimensions/model metadata.
+
+Aggregate runs contain model, mode, allowed tool name, stages, duration, token counts and optional configured-rate cost. JSON request logs contain a random request ID, route **name**, method, status and duration. They omit URLs, IDs in URLs, queries, bodies, responses, cookies and credentials. Langfuse receives only the same aggregate run metadata via ingestion; no auto-instrumentation, prompts, retrieved content, conversation IDs, or transcripts. Disable Uvicorn access logs in production to avoid raw URL logging. Conversations necessarily contain private content in your database; no voice audio is stored by this backend.
+
+## Integrations and shopping
+
+- **Google Calendar:** real read-only HTTP sync, up to 20 pages of 250 events in the next 90 days, including date-only all-day events. Stable source IDs upsert without duplicates; cancellations returned by the provider remove imported events. This is a bounded forward-window import, not a full bidirectional or incremental calendar replica. HTTP failures roll back partial local import. Access tokens are verified on sync; `connected` means credentials configured, not a continuous health guarantee.
+- **Notion:** real read-only search with pagination, up to 1,000 accessible pages and the first 100 top-level blocks per page. Nested blocks and additional block pages are not imported. With `NOTION_DATABASE_ID`, matching database pages also map title, status/checkbox completion and the first date property into local tasks in category `Notion`. Re-sync mirrors provider fields; local changes to imported tasks may be overwritten. Without a database ID, sync indexes pages only. There is no remote write or deletion reconciliation.
+- **Weather:** Open-Meteo live current weather, Prague coordinates or city geocoding, ten-minute successful-response cache, bounded HTTP timeout/retries. Failure returns `source=unavailable` and null temperature, never a fabricated forecast.
+- **Shopping:** 18 fictional secondhand examples with illustrative prices/conditions. Deterministic daily ranking uses wishlist query/title, category, budget and a daily tie-break. Outbound links are Vinted searches, not product listing URLs. Every result has `is_demo=true`; no scraping, current availability, or live-price claims.
+
+Unconfigured Google/Notion return `not_configured` with no writes. Provider errors are sanitized. The integration sync deadline is 60 seconds; read/search requests retry transient failures at most twice with backoff. No remote mutations are retried.
+
+## Voice WebSocket protocol
+
+`WS /api/voice` uses the same owner cookie and exact allowed Origin. Missing credentials: server accepts, emits `{"type":"error","code":"not_configured","message":"…"}`, then closes. Unauthenticated or disallowed-origin handshakes close 1008. Browser speech recognition remains a separately labelled frontend fallback, not a simulated realtime provider.
+
+When configured, the server connects to `wss://api.openai.com/v1/realtime?model=...` using server-only credentials and a server-owned session configuration. Audio is raw **PCM16LE, mono, 24 kHz**, base64 encoded in JSON; no WAV headers.
+
+Client → server allowed events:
+
+```json
+{"type":"input_audio_buffer.append","audio":"BASE64_PCM"}
+{"type":"input_audio_buffer.commit"}
+{"type":"input_audio_buffer.clear"}
+{"type":"response.create"}
+{"type":"response.cancel"}
+```
+
+Server VAD is enabled. With server VAD, let turn detection commit/create automatically; use manual commit/create only when intentionally controlling a completed buffered utterance. Client `session.update`, tool definitions, arbitrary conversation injection and function outputs are rejected. Frames are limited to 100 KB; idle timeout is 60 seconds, session maximum ten minutes, maximum 30 application tool calls. Keys never appear in browser events.
+
+Server → client forwards Realtime JSON events such as `session.created`, `session.updated`, `response.output_audio.delta` (`delta` base64 PCM), `response.output_audio_transcript.delta`, `response.done`, and provider errors. The server offers one function, `app_command({message})`, whose invocation runs the same validated, transactional assistant with forced mutation approvals. Its concrete result is emitted as:
+
+```json
+{"type":"luma.assistant.result","result":{"message":"Please approve this change…","conversation_id":"…","actions":[],"approval":{"id":"…","summary":"…"},"mode":"live"}}
+```
+
+**This exact event name and `result` key are coordinated with the frontend.** UI renders the pending action and asks the owner to approve/reject through the existing REST endpoint. It must never autoapprove. The tool's result is also returned upstream so speech can honestly explain that approval is pending. Generic disconnect/provider failures emit `error` / `voice_unavailable` where possible. Raw provider audio is never passed into application CRUD directly.
+
+Implementation references: [OpenAI structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [OpenAI Realtime conversations](https://developers.openai.com/api/docs/guides/realtime-conversations).

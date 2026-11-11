@@ -1,2 +1,103 @@
-# luma-life-os
-A personal AI life OS: calm productivity, lifestyle tracking, learning notes, and an action-taking assistant.
+# Luma — a little more you
+
+A personal AI life OS: a quiet home for plans, focus, books, movement, habits, things to learn, and things worth waiting for. React and TypeScript meet a persistent FastAPI backend, with an action-taking LangGraph assistant and a Chrome focus companion.
+
+## Run it
+
+Requirements: Node 24+ and [uv](https://docs.astral.sh/uv/getting-started/installation/). uv installs Python 3.12 automatically.
+
+```sh
+npm ci
+npm --prefix frontend ci
+uv sync --directory backend --frozen
+npm run dev
+```
+
+Open **http://127.0.0.1:5173**. The local command explicitly enables a demo workspace with realistic sample data, saved in `backend/luma.db`. Changes survive reloads and server restarts. It needs no AI key. Local assistant commands are labelled demo commands; they perform real local database actions.
+
+For PostgreSQL + pgvector, use Docker:
+
+```sh
+cp .env.example .env
+# Set POSTGRES_PASSWORD to a random value in .env.
+docker compose up --build -d --wait
+```
+
+Open **http://localhost:8080**. See [deployment and operations](docs/DEPLOYMENT.md) for private HTTPS deployment, secrets, backups, and container releases.
+
+## Your personal space
+
+| Space            | What you can do                                                                                       |
+| ---------------- | ----------------------------------------------------------------------------------------------------- |
+| My day           | See weather, daily priorities, scheduled events, focus, reading, and rituals together                 |
+| Calendar & tasks | Create and edit events and tasks, assign priorities and dates, complete tasks, import Google Calendar |
+| Focus time       | Run a reload-safe timer, pause/reset, and save completed sessions                                     |
+| My bookshelf     | Add books, update pages read, manage reading status and a yearly goal                                 |
+| Movement & body  | Log workouts and waist, hips, and glutes measurements; see progress charts                            |
+| Little rituals   | Create habits, record daily check-ins, and see consistency over time                                  |
+| Thought board    | Create, color, edit, drag, keyboard-position, and remove persistent notes                             |
+| My wishlist      | Save budgets and searches, browse clearly labelled example secondhand suggestions                     |
+| Ask Luma         | Ask about saved information and request validated application actions; approve consequential changes  |
+| Settings         | Edit your profile and see provider configuration and sync status                                      |
+
+The [Chrome extension](extension/README.md) adds real navigation blocking, grouping duplicate website tabs, and a private focus journal. It runs independently of the web timer and does not transmit browsing history.
+
+## AI and integrations
+
+The assistant uses LangGraph to plan, validate, request approval, execute an allowlisted tool, and respond. Pydantic structured outputs constrain live model plans. Local retrieval indexes application content; PostgreSQL uses pgvector and development SQLite uses the same deterministic hashed representation in process. This is inexpensive lexical vector retrieval, not a claim of hosted semantic embeddings.
+
+Without an AI key, try **“plan my day”**, **“add task: Read 20 pages”**, or **“find Czech”**. These are deterministic commands, not an impersonated live language model. Add `OPENAI_API_KEY` on the backend to enable the configured text and realtime voice models. Browser dictation is an explicitly labelled separate fallback.
+
+Google Calendar and Notion use real HTTP adapters when credentials are supplied. They never silently claim an external sync without credentials. Shopping recommendations are sample data with honest source labels and outbound search links; Luma does not scrape marketplaces, contact sellers, purchase anything, or invent live availability. Provider configuration and exact limitations are in [backend/README.md](backend/README.md).
+
+## Architecture
+
+```text
+React + TypeScript + Vite
+          │ same-origin REST / WebSocket
+          ▼
+FastAPI + Pydantic ─── LangGraph plan → validate → approve → execute → respond
+          │                    │                    │
+          │                    └─ retrieval          └─ optional OpenAI / Langfuse
+          ▼
+PostgreSQL + pgvector (production) / SQLite (local)
+          │
+          └─ records, search index, sessions, conversations, approvals, usage
+
+Chrome MV3 companion → browser-local blocker, tab groups, focus journal
+```
+
+This is intentionally a **single-owner** application. Production requires authentication and HTTPS; demo mode is rejected in production. See [security](docs/SECURITY.md), [API contract](docs/CONTRACT.md), and [design rationale](docs/DESIGN.md).
+
+## Verify
+
+```sh
+uv run --directory backend ruff check app tests
+uv run --directory backend mypy app
+uv run --directory backend pytest -q
+npm --prefix frontend run lint
+npm --prefix frontend run build
+npm run test:extension
+npx playwright install chromium
+npm run test:e2e
+```
+
+Playwright starts the app if it is not already running. Tests exercise persistence, task CRUD, note positioning, reading validation, assistant approval, focus timers, responsive navigation, and a real unpacked Chromium extension. The backend suite includes provider failure cases, authentication, idempotency, evaluation fixtures, and optional PostgreSQL tests using `TEST_DATABASE_URL`.
+
+CI also checks dependencies and secrets, builds containers, and starts the PostgreSQL-backed Docker stack. CodeQL is configured; private repository analysis requires GitHub Code Security and `CODEQL_ENABLED=true`. Container releases publish immutable SHA tags to GHCR on version tags or manual dispatch.
+
+## Project map
+
+- `frontend/` — React application, design tokens and self-hosted assets
+- `backend/` — FastAPI, database, AI, provider adapters, tests and evaluations
+- `extension/` — Chrome Manifest V3 companion and unit tests
+- `tests/e2e/` — full-stack browser and extension acceptance tests
+- `infra/`, `compose.yaml` — non-root Docker images and reverse proxy
+- `.github/workflows/` — quality, security and container release automation
+- `docs/` — architecture contract, design, security, deployment, and verification notes
+
+## Delivery notes
+
+The supplied reference folder contained engineering standards but no visual images. Luma's warm editorial design is original. No live provider credentials or hosting account were required to build and test local functionality. Credential-dependent calls must be verified against your own account after setup; examples are never presented as proof those services ran.
+
+Assets: Manrope is self-hosted under the SIL Open Font License; Phosphor icons are MIT licensed. See [asset credits](docs/ASSETS.md).

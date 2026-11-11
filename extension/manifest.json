@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Luma · Focus companion",
+  "version": "1.0.0",
+  "description": "A quiet space for focused work. Block distractions, organize tabs, and keep a private focus journal.",
+  "permissions": [
+    "storage",
+    "alarms",
+    "declarativeNetRequest",
+    "tabs",
+    "tabGroups"
+  ],
+  "action": { "default_popup": "popup.html", "default_title": "Luma focus" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "minimum_chrome_version": "120"
+}
