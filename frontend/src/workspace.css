@@ -497,3 +497,44 @@
 .settings-grid {
   align-items: start;
 }
+
+/* Keep the welcome composition and its date strip on one bounded inner frame. */
+@media (min-width: 1100px) {
+  .editorial-hero {
+    grid-template-columns: minmax(0, 440px) minmax(220px, 300px);
+    justify-content: center;
+    column-gap: 64px;
+    padding: 16px 40px;
+    min-height: 244px;
+  }
+  .editorial-art img {
+    width: 238px;
+    height: 210px;
+    transform: rotate(4deg);
+  }
+  .hero-edition {
+    top: 0;
+    right: 0;
+  }
+  .editorial-hero::before {
+    left: 58%;
+    top: 34px;
+    font-size: 28px;
+  }
+  .editorial-hero::after {
+    right: max(34px, calc((100% - 804px) / 2));
+    bottom: 28px;
+    font-size: 16px;
+  }
+  .daily-ribbon {
+    justify-content: space-between;
+    gap: 24px;
+    padding-inline: max(40px, calc((100% - 806px) / 2));
+  }
+  .daily-date {
+    padding-inline: 0;
+  }
+  .daily-metric {
+    padding-inline: 16px;
+  }
+}
