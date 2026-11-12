@@ -33,6 +33,8 @@ services:
       OPENAI_OUTPUT_COST_PER_MILLION: ${OPENAI_OUTPUT_COST_PER_MILLION:-}
       OPENAI_REALTIME_MODEL: ${OPENAI_REALTIME_MODEL:-gpt-realtime}
       APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Prague}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://127.0.0.1:8080}
+      PROVIDER_CREDENTIALS_PATH: /data/providers.json
       GOOGLE_ACCESS_TOKEN: ${GOOGLE_ACCESS_TOKEN:-}
       GOOGLE_CALENDAR_ID: ${GOOGLE_CALENDAR_ID:-primary}
       NOTION_TOKEN: ${NOTION_TOKEN:-}
@@ -40,6 +42,8 @@ services:
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
+    volumes:
+      - provider_credentials:/data
     depends_on:
       db: { condition: service_healthy }
     healthcheck:
@@ -63,4 +67,5 @@ services:
       api: { condition: service_healthy }
     restart: unless-stopped
 volumes:
+  provider_credentials:
   postgres:

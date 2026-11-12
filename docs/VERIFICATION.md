@@ -1,5 +1,14 @@
 # Verification
 
+## Account connection setup — 12 November 2026
+
+Google Calendar now has authenticated setup, read-only OAuth consent, PKCE, one-use session-bound state and token renewal. Notion verifies a read-capable token before saving. Credentials persist in an ignored server-only 0600 file; no credentials were supplied for these providers, so live authorization/import is still pending user setup.
+
+- Full local backend run: 59 passed, one PostgreSQL test skipped without a test server. After calendar reconciliation and Notion indexing changes, 20 focused connection/provider tests passed.
+- Six targeted browser tests passed for setup, failed-token recovery, sync availability, chat approvals and navigation. Ruff, Mypy, ESLint and production build passed.
+- Independent review checked cookie return semantics, OAuth concurrency, credential redaction, read-only access, file permissions and session/origin protection. Its findings were fixed before final review.
+- Evidence is under `artifacts/production-readiness/provider-browser.log` and `connection-layout.json` with desktop/mobile setup captures. Separate user consent and external credentials are still required; mocked provider tests do not establish live connectivity.
+
 ## Current authenticated local build — 12 November 2026
 
 The first pink visual direction is restored with later functional features retained and measured MacBook spacing refinements. Earlier design passes below are historical evidence, not the current design or user acceptance.
