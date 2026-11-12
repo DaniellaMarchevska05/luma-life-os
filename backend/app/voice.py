@@ -7,10 +7,12 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from openai import OpenAIError
+from sqlalchemy.exc import OperationalError
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
 from app.api import authenticated
+from app.db import is_sqlite_busy
 from app.models import ChatRequest
 
 router = APIRouter()
@@ -147,6 +149,12 @@ async def voice(socket: WebSocket) -> None:
                             await socket.send_json(
                                 {"type": "luma.assistant.result", "result": output}
                             )
+                        except OperationalError as exc:
+                            if not is_sqlite_busy(exc):
+                                raise
+                            output = {
+                                "error": "Luma is saving another change. Please try again shortly; this command made no change."
+                            }
                         except (HTTPException, ValueError, TimeoutError, OpenAIError):
                             output = {
                                 "error": "Application command failed validation or timed out; no change was made."

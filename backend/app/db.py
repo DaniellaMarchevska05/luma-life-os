@@ -1,12 +1,14 @@
 import hashlib
 import math
 import re
+import sqlite3
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import JSON, Float, String, Text, select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -19,6 +21,15 @@ def uid() -> str:
 
 def now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def is_sqlite_busy(error: OperationalError) -> bool:
+    """Recognize lock contention without masking other database failures."""
+    code = getattr(error.orig, "sqlite_errorcode", None)
+    return isinstance(code, int) and (code & 0xFF) in (
+        sqlite3.SQLITE_BUSY,
+        sqlite3.SQLITE_LOCKED,
+    )
 
 
 class Base(DeclarativeBase):
@@ -89,7 +100,11 @@ def embed(content: str) -> list[float]:
 
 class Database:
     def __init__(self, settings: Settings):
-        self.engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+        # Bound contention while another request holds the single-writer transaction.
+        connect_args = {"timeout": 5.0} if settings.database_url.startswith("sqlite") else {}
+        self.engine = create_async_engine(
+            settings.database_url, pool_pre_ping=True, connect_args=connect_args
+        )
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
 
     async def initialize(self) -> None:

@@ -1,54 +1,43 @@
-# Luma — the everyday edit
+# Luma — a personal editorial workspace
 
-## Reference-led overhaul
+## Current direction
 
-The current design follows the user's 23 JPEG references in `Downloads/daniinspoos`, inspected individually on 11 November 2026. The earlier sage wellness direction was a mismatch: implementation began without locating the supplied inspiration. This redesign replaces that visual language while preserving the application workflows.
+The user preferred the first pink Luma design over the later research-led redesign. The app now restores that identity while retaining subsequent functionality. Current work corrects margins, stacked gaps, control placement and shelf proportions within that direction. It does not treat a technically passing screenshot audit as user approval. See [current composition](COMPOSITION.md) and [verification](VERIFICATION.md).
 
-The references are a romantic fashion-editorial scrapbook with selective Y2K chrome and celestial light:
+The research and implementation notes below describe a superseded direction; they remain useful historical rationale, not an account of the current CSS.
 
-- `it girl.jpeg`: strong black serif typography, oversized blush calligraphy, stars, newspaper rules, and deliberate hierarchy.
-- `_ (11).jpeg` and the social-feed visual board: satin bows, pearls, lace, milk-white/blush stationery and layered cutouts.
-- `780600547958261033.jpeg`: perfume tickets, delicate frames, perforation, soft paper shadows and short script accents.
-- `JIII Atelier _ by Yumi Nakaji.jpeg`: airy pink/lilac/pearl light, sculptural reflective materials and asymmetric compositions.
-- `Сохрани идею для бренда.jpeg`, `Raasiel.jpeg`, and `siren.jpeg`: iridescent materials, dark reflective details and small celestial highlights.
-- `2027.jpeg` and `_ (9).jpeg`: personal calendar organization, collected objects, delicate paper and scrapbook composition.
+## Earlier direction — superseded
 
-These references guide composition and material choices. Their photographs, celebrity portraits, lyrics, brand identities and third-party artwork are not bundled into the application.
+The day is the lead story. Focus is its working companion; books are a tactile collection; rituals and movement are supporting records. The interface should feel intimate, orderly and useful. Expressive branding belongs in the titleplate, while task text and controls remain quiet and readable.
 
-## System
+This direction follows the user's request for research before implementation. A dedicated agent studied all 23 supplied JPEGs, primary design-system guidance and actual award-winning sites. A separate agent audited the baseline and independently reviewed the implementation. The user rejected the preceding composition and card-restoration passes; their successful geometry checks did not establish visual quality or acceptance.
 
-- **Mode:** visual overhaul. Existing API contracts, persistence, forms, voice approvals, navigation and focus recovery remain functional.
-- **Palette:** milk paper `#fffcfd`, blush `#f5e3e9`, near-black plum ink `#292329`, dusty rose `#a35473`, fine paper rules `#dfcdd5`. Iridescent accents stay concentrated in artwork and a subtle focus background.
-- **Typography:** Cormorant Garamond supplies editorial display type; Great Vibes supplies the short wordmark and welcome accent; Manrope keeps interface controls and longer text readable. All fonts are locally served under OFL licenses.
-- **Composition:** a contrasting serif/script welcome and original satin/chrome emblem, a daily date-and-progress strip, a slim assistant action, varied working panels, and layered paper notes. Strong ornament lives around content rather than behind controls.
-- **Materials:** original transparent chrome-heart/satin-bow/pearl artwork; fine double rules, ticket notches, perforation, shallow paper shadows and translucent note tape. Notes retain their selectable paper colors.
-- **Interaction:** brief press/hover feedback, visible rose focus outlines, reduced-motion support, keyboard note positioning, a shared scrollable/zoomable note canvas at every viewport and assistant entry points in the header and footer.
-- **Readability:** body data and progress labels use dark text; short script is decorative display only. Decorative artwork and pseudo-elements cannot intercept pointer input.
+## What the references teach
 
-Design calibration: visual variance 7/10, motion 2/10, information density 6/10, asset dependence 7/10, reference fidelity 9/10. These are design targets, not automated quality scores.
+- **it girl:** a strong masthead and lead subject establish priority; supporting columns use a different density. Applied as a joined title/heart above an agenda-led workspace.
+- **Perfume tickets:** image, copy and stub form one meaningful object. Applied as grouped timer controls and a shared ritual/movement region, rather than one identical card per statistic.
+- **2027:** repeated objects earn a regular grid with consistent baselines. Applied to dates, check-ins and book collections.
+- **The claw club:** branding gives way quickly to useful content; distinct content types receive distinct spatial budgets.
+- **JIII Atelier, Raasiel and the romantic heart references:** one rich material subject works against quieter text. Luma retains its existing heart, serif/script pairing and warm paper without spreading ornament over every control.
 
-## Coordination and validation
+The research also inspected current live versions of Truekind and Siena Film Foundation after verifying their [CSS Design Awards](https://www.cssdesignawards.com/sites/truekind-skincare/47538) and [Awwwards](https://www.awwwards.com/sites/siena-film-foundation) records. Their grouping, value contrast and typographic relationships transfer; promotional loading screens and full-viewport marketing sections do not suit a daily-use application. An award record does not imply the live site remains identical to the awarded version.
 
-Herdr frontend owner changed the App composition and font imports; the lead owned all CSS, artwork, extension styling, documentation and browser acceptance. The backend owner performed independent read-only visual/accessibility review. Shared functional contracts and test ownership prevented concurrent data cleanup.
+Reference images remain local in `Downloads/daniinspoos`; third-party photographs and artwork are not redistributed. The complete study, source links, contact sheets and actual website captures are under ignored `artifacts/design-research`.
 
-The design skills informed the overhaul, typography, interaction polish and browser review. The user's reference direction takes precedence over generic skill prescriptions that forbid script/serif combinations, italics or iridescent materials. The user's existing instruction to work autonomously supersedes optional confirmation checkpoints.
+## Principles and implementation
 
-Before completion, inspect fresh desktop and mobile screenshots after the application, fonts and artwork are ready. Run the existing Playwright workflows to check task CRUD, note dragging/reload/editing, approval handling, focus persistence, responsive navigation and the extension. Record actual results in `VERIFICATION.md`.
+**Hierarchy and proximity.** Scale, contrast and grouping communicate relative importance. The masthead no longer competes with a subtitle, a statistics strip and a second motivational banner. One context/action toolbar precedes the actual workspace. This applies [NN/g's visual hierarchy guidance](https://www.nngroup.com/articles/visual-hierarchy-ux-definition/) to Luma's content.
 
-## Usability refinement
+**Grid and space.** Shared outer edges and a 4/8/12/16/24/32 spacing vocabulary establish relationships. The overview uses unequal primary/supporting columns, a wider reading region and grouped care, then a full-width note canvas. Card heights follow their contents. Mobile DOM order is plan, Focus, reading, rituals/movement, notes. These are application-specific decisions informed by Carbon's [grid](https://www.carbondesignsystem.com/building-blocks/foundations/2x-grid/overview) and [spacing](https://www.carbondesignsystem.com/building-blocks/foundations/spacing/overview) guidance, not a claim that every gap must be equal.
 
-The welcome composition now groups the heart closely with the heading and separates weather into temperature/condition, location and attribution. Shared spacing tokens use 4/8/12/16/24/32/48px; panel padding, headings, controls and grid gaps follow the same rhythm.
+**Type roles.** Cormorant Garamond and Great Vibes retain the expressive titleplate; Manrope carries useful information. Desktop display type is 40–44px, section headings 22–24px, primary interface text 14px and most metadata 12px. Decorative cover text has its own bounded scale. The distinction follows Carbon's [productive and expressive typography](https://www.carbondesignsystem.com/building-blocks/foundations/typography/overview). Chart labels now remain native-size HTML text instead of shrinking with an SVG viewBox.
 
-Notes default to 180px and all saved notes remain on both board views. The board supports scrolling, zoom, fit, finding a note, pointer movement and keyboard movement. Rectangle, rounded, circle/capsule and ticket papers share safe formatting and exact measured geometry. The editor provides Bold/Italic/Code buttons and a live preview. Long circular notes grow into rounded capsules so text stays on paper.
+**Color roles.** Warm paper `#fffdfc`, plum ink `#32272f`, muted ink `#756770`, dusty rose `#8d4767`, blush `#f6edf1` and fine rules `#e4dce0` provide a quiet field, readable content and selective emphasis. Saved book and note colors remain user data. Surface and accent roles are informed by [Android's color guidance](https://developer.android.com/design/ui/mobile/guides/styles/color).
 
-Focus and break durations are independently editable. Book-cover text and background colors preview in the same component used on the shelf. The overview shows completed workouts against an editable weekly target; body measurements remain in their dedicated view. Wishlist categories contain saved links and optional budgets; each wish opens its own relevant sample finds with explicitly fictional imagery. Other finds stay collapsed.
+**Content-specific proportions.** The compact timer places controls beside its ring. Books use bounded covers, adjacent metadata in the overview, and a primary shelf beside smaller saved/finished sections. The detailed shelf uses auto-fit to avoid reserving an empty column. Rituals remain a checklist; movement remains a compact count/progress group. Dedicated Focus and Board pages no longer repeat their own headings and actions inside the working surface.
 
-## Composition redesign — 12 November 2026
+## Protected behavior and review
 
-This pass preserves the established identity and workflows while replacing the accumulated stylesheet with one layout system. The reference comparison focuses on editorial grouping, the relationship between primary and supporting content, and content-sized surfaces.
+Navigation, forms, all App event handlers, API contracts, saved colors, note geometry, focus recovery and assistant approval behavior are preserved. The assistant launcher remains in footer flow; mobile header access remains available. Existing editor scrolling, visible focus and reduced-motion rules remain shared in `styles.css`. `composition.css` owns the current visual system and responsive layout.
 
-The overview uses independent columns: agenda, inline reading rows and notes form the main stack; focus, rituals and weekly movement form a narrower tinted rail. Unrelated sections no longer stretch each other into empty grid rows. A shorter editorial masthead, ruled date strip and unframed intention line bring working content closer to the top. The compact timer places its ring beside its primary action.
-
-The bookshelf separates current reading from the smaller saved/finished collection. The focus page pairs a horizontal timer/control composition with session history. Calendar, wellness and settings use open sections with restrained separators; wishlist entries form a compact index with an expanded photo-and-description row. On narrow screens these structures follow DOM reading order. The assistant launcher sits in the footer, with header access also available on mobile, so it cannot cover working controls. Full-page mobile conversations grow naturally around the composer.
-
-The lead owns CSS; Herdr frontend owns structural JSX only. Independent visual criticism and responsive browser testing run in separate panes without changing source or saved data. Browser screenshots—not CSS values alone—drive iteration. See [composition evidence](COMPOSITION.md) for measured changes and captured results.
+Unslop, web-design-engineer, Vercel interface guidelines and React guidance informed the work. Generic skill bans on script or requirements for marketing motion do not override the user's established identity or product needs. Browser screenshots and independent criticism assess composition separately from automated checks. See [the composition evidence](COMPOSITION.md) and [verification](VERIFICATION.md) for outcomes and limits.

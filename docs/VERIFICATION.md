@@ -1,6 +1,29 @@
 # Verification
 
-## Composition redesign — 12 November 2026
+## Current authenticated local build — 12 November 2026
+
+The first pink visual direction is restored with later functional features retained and measured MacBook spacing refinements. Earlier design passes below are historical evidence, not the current design or user acceptance.
+
+- Backend: **47 tests passed**, including an isolated PostgreSQL 17/pgvector run; fresh migrations and schema checks passed. Ruff, formatting and strict Mypy passed.
+- Browser: **26 tests passed** in the full isolated run, followed by **3 targeted tests** after the navigation focus/scroll fix (two repeat earlier coverage). ESLint, TypeScript and production build passed; four extension tests passed.
+- Visual review: 18 captures across six views at 1440×800, 1280×720 and 390×844, without horizontal overflow or page errors. Independent review found no blocking regression in its scope. The dashboard Focus action still needs scrolling at 1280×720.
+- Actual compiled app: all ten views reachable after owner login; reload retains login, logout protects state with HTTP 401. Saved workspace record digest remained unchanged.
+- Real OpenAI checks passed: structured task proposal, explicit approval before persistence, exact task title, idempotent replay and persistence after restart, using isolated test data. Authenticated realtime session handshake passed; microphone/audio hardware was not tested.
+- Source secret scan and dependency audits found no issues in the scanned scope. The API key is backend-only, ignored by Git and absent from the frontend build.
+- Evidence: `artifacts/production-readiness/`, including `postgres-verification.json`, `browser-full-summary.json`, `navigation-recovery-run.log`, `live-workflow.json`, `running-app.json`, `design/final/` and `review/final-integrated-review.txt`.
+
+This is a compiled, authenticated **local** application, not a public production deployment. Google/Notion require separate account setup; shopping suggestions remain sample data. SQLite contention returns a retryable response; a slow provider call can still hold its write lock. Public hosting requires the documented HTTPS/PostgreSQL production configuration.
+
+## Earlier research-led art direction — superseded
+
+- Dedicated research preceded implementation: all 23 inspiration images, primary design-system guidance, verified award records and live-site captures. A separate agent audited and reviewed the result. See [design rationale](DESIGN.md) and [composition evidence and limits](COMPOSITION.md).
+- **25 existing Playwright tests passed** with separate frontend/backend ports and an isolated SQLite database. Live workspace data was not cleaned or mutated. ESLint and TypeScript/Vite production build passed.
+- Final browser matrix: **60 view/viewport combinations**, no document overflow or page errors. Captured at 320, 390, 768, 1280, 1440 and 1920 pixels; actual visual inspection included all desktop screen types and critical mobile layouts.
+- **21 editor states and 8 chat states** reviewed, including 320×480. Empty/dense/loading/error response variants checked at 320/1440. Live-data audits blocked mutations; none were attempted.
+- Independent source review confirmed all 60 App event attributes unchanged, equivalent chart data mapping, and unchanged Focus/Board pre-render logic. Independent visual review found a meaningful composition improvement and no blocking regression in its scope. This does not claim user acceptance or comprehensive accessibility certification.
+- Evidence is under ignored `artifacts/art-direction`, `artifacts/design-research` and `artifacts/design-review`. The known chat Escape/focus-transfer limitation and preserved user-selected cover contrast are recorded in COMPOSITION.md.
+
+## Earlier composition redesign — superseded
 
 - Rebuilt the layout system and structural section grouping without new application features or backend changes. See [measured browser evidence](COMPOSITION.md).
 - **25 Playwright tests passed**, then **6 targeted assistant/navigation/responsive tests passed** after moving the launcher out of the content overlay. ESLint, TypeScript/Vite build and whitespace checks passed.

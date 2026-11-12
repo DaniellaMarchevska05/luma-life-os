@@ -14,6 +14,7 @@ from fastapi.routing import APIRoute
 from openai import OpenAIError
 from pydantic import ValidationError
 from sqlalchemy import delete
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import (
@@ -23,6 +24,7 @@ from app.db import (
     Record,
     SessionToken,
     index_record,
+    is_sqlite_busy,
     now,
     state,
     uid,
@@ -68,7 +70,17 @@ class TransactionRoute(APIRoute):
             async with database.sessions() as db:
                 request.state.db = db
                 if mutating:
-                    await database.lock(db)
+                    try:
+                        await database.lock(db)
+                    except OperationalError as exc:
+                        if not is_sqlite_busy(exc):
+                            raise
+                        await db.rollback()
+                        raise HTTPException(
+                            503,
+                            "Luma is finishing another request. No changes were saved; please retry shortly.",
+                            headers={"Retry-After": "1"},
+                        ) from None
                 public = request.url.path in (
                     "/api/health",
                     "/api/auth/status",

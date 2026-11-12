@@ -8,7 +8,7 @@ import {
   Check,
   Waveform,
 } from "@phosphor-icons/react";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import RealtimeVoice from "./RealtimeVoice";
 import {
   getChatSession,
@@ -58,6 +58,16 @@ export default function Chat({
   const [mode, setMode] = useState("Checking connection");
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (full) return;
+    const previous = document.activeElement;
+    composer.current?.focus({ preventScroll: true });
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus({ preventScroll: true });
+    };
+  }, [full]);
   useEffect(() => {
     api<{ mode: string }>("/assistant/status")
       .then((s) =>
@@ -97,10 +107,11 @@ export default function Chat({
     setInput("");
     setError("");
     setBusy(true);
-    setMessages((m) => [
-      ...m,
-      { id: crypto.randomUUID(), role: "user", text: message },
-    ]);
+    setMessages((m) =>
+      m.at(-1)?.role === "user" && m.at(-1)?.text === message
+        ? m
+        : [...m, { id: crypto.randomUUID(), role: "user", text: message }],
+    );
     try {
       const response = await api<ChatResponse>(
         "/assistant/chat",
@@ -117,7 +128,17 @@ export default function Chat({
         ),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not send your message.");
+      if (epoch !== getChatEpoch()) return;
+      if (e instanceof ApiError && e.status === 404 && conversation) {
+        updateChatSession({ conversation: undefined, request: null });
+        setError(
+          "This conversation is no longer available. Your message is ready to send as a new conversation.",
+        );
+      } else {
+        setError(
+          e instanceof Error ? e.message : "Could not send your message.",
+        );
+      }
       setInput(message);
     } finally {
       if (epoch === getChatEpoch()) setBusy(false);
@@ -202,6 +223,13 @@ export default function Chat({
     <section
       className={`chat-panel ${full ? "full" : ""}`}
       aria-label="Luma AI assistant"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && onClose) {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+        }
+      }}
     >
       <header>
         <div className="assistant-avatar">
@@ -305,6 +333,7 @@ export default function Chat({
         }}
       >
         <textarea
+          ref={composer}
           aria-label="Message Luma"
           placeholder="A thought, a plan, a little help…"
           value={input}

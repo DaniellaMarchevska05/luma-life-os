@@ -13,6 +13,10 @@ import "@fontsource/cormorant-garamond/600-italic.css";
 import "@fontsource/great-vibes/400.css";
 import App from "./App";
 import "./styles.css";
+import "./features.css";
+import "./refinement.css";
+import "./functional-layout.css";
+import "./workspace.css";
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />

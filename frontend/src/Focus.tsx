@@ -231,7 +231,7 @@ export default function Focus({
       new Date(s.started_at).toDateString() === new Date().toDateString(),
   );
   return (
-    <section className={`focus-panel ${compact ? "compact" : ""}`}>
+    <section className={`focus-panel ${compact ? "compact" : ""}`} aria-label="Focus timer">
       <div className="section-heading">
         <h2>
           <Headphones size={20} /> A moment of focus

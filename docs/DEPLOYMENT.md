@@ -11,7 +11,9 @@ uv sync --directory backend --frozen
 npm run dev
 ```
 
-The local dev command explicitly enables demo mode and binds both servers to loopback. The UI is at `http://127.0.0.1:5173`; API docs are at `http://127.0.0.1:8000/docs`. SQLite in `backend/luma.db` is a development convenience, ignored by Git. To configure providers with uv, copy `.env.example` to `backend/.env` and edit it locally. Never commit this file.
+The local command reads `backend/.env` and binds both servers to loopback; explicit process environment values take precedence. Demo mode is the fallback only when it is not configured. Set `DEMO_MODE=false` and a unique `OWNER_PASSWORD` to require sign-in. The UI is at `http://127.0.0.1:5173`; API docs are at `http://127.0.0.1:8000/docs`. SQLite in `backend/luma.db` is a local convenience, ignored by Git. Keep backend credentials in `backend/.env`, with owner-only permissions. Never commit this file or expose keys through frontend variables.
+
+`npm start` compiles the frontend and runs its local Vite preview with the API proxy at the same address. Use it for local daily use; use the Docker/Nginx stack below for public deployment. `APP_TIMEZONE` defaults to `Europe/Prague` and must be a valid IANA timezone. Existing data is preserved when switching between local development and the compiled preview.
 
 ## Docker + PostgreSQL
 

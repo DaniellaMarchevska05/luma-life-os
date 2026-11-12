@@ -168,7 +168,7 @@ export default function Board({
     });
   }
   return (
-    <section className={`board-section ${compact ? "board-preview" : ""}`}>
+    <section className={`board-section ${compact ? "board-preview" : ""}`} aria-label="Thought board">
       <div className="section-heading">
         <h2>
           <PushPin size={20} /> Little things, big space

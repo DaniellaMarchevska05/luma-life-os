@@ -1,4 +1,5 @@
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -18,6 +19,7 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_model: str = "gpt-4.1-mini"
     openai_realtime_model: str = "gpt-realtime"
+    app_timezone: str = "Europe/Prague"
     openai_input_cost_per_million: float | None = None
     openai_output_cost_per_million: float | None = None
     google_access_token: str = ""
@@ -28,6 +30,15 @@ class Settings(BaseSettings):
     langfuse_secret_key: str = ""
     langfuse_host: str = "https://cloud.langfuse.com"
     seed_demo_data: bool = True
+
+    @field_validator("app_timezone")
+    @classmethod
+    def valid_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("APP_TIMEZONE must be a valid IANA timezone") from exc
+        return value
 
     @field_validator(
         "openai_input_cost_per_million", "openai_output_cost_per_million", mode="before"

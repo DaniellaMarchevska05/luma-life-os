@@ -1,9 +1,15 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
+import { parseEnv } from "node:util";
 
 const root = resolve(import.meta.dirname, "..");
+const preview = process.argv.includes("--preview");
+const configPath = resolve(root, "backend/.env");
+const fileEnv = existsSync(configPath)
+  ? parseEnv(readFileSync(configPath, "utf8"))
+  : {};
 const uv = existsSync(`${homedir()}/.local/bin/uv`)
   ? `${homedir()}/.local/bin/uv`
   : "uv";
@@ -19,7 +25,15 @@ if (!existsSync(resolve(root, "frontend/node_modules"))) {
   );
   process.exit(1);
 }
-// Demo is explicitly opted into by this local-only command. Production uses Docker + auth.
+if (
+  preview &&
+  spawnSync("npm", ["--prefix", "frontend", "run", "build"], {
+    cwd: root,
+    stdio: "inherit",
+  }).status !== 0
+)
+  process.exit(1);
+// Both modes bind to loopback. Public production uses Docker, PostgreSQL and HTTPS.
 const backend = spawn(
   uv,
   [
@@ -36,12 +50,27 @@ const backend = spawn(
   {
     cwd: root,
     stdio: "inherit",
-    env: { ...process.env, DEMO_MODE: process.env.DEMO_MODE ?? "true" },
+    env: {
+      ...fileEnv,
+      ...process.env,
+      DEMO_MODE: process.env.DEMO_MODE ?? fileEnv.DEMO_MODE ?? "true",
+    },
   },
 );
 const frontend = spawn(
   "npm",
-  ["--prefix", "frontend", "run", "dev", "--", "--host", "127.0.0.1"],
+  [
+    "--prefix",
+    "frontend",
+    "run",
+    preview ? "preview" : "dev",
+    "--",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "5173",
+    "--strictPort",
+  ],
   { cwd: root, stdio: "inherit" },
 );
 let stopping = false;

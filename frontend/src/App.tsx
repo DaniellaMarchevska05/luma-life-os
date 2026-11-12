@@ -206,53 +206,56 @@ function MeasurementChart({ data }: { data: Measurement[] }) {
           </span>
         ))}
       </div>
-      <svg
-        viewBox="0 0 540 165"
-        role="img"
-        aria-label={`Body measurements over ${ordered.length} entries in centimeters`}
-      >
-        <title>Waist, hips, and glutes measurements</title>
-        {[0, 1, 2, 3].map((i) => (
-          <g key={i}>
+      <div className="measurement-plot">
+        <div className="chart-axis" aria-hidden="true">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} style={{ top: 8 + i * 40 }}>
+              {Math.round(min + range * (1 - i / 3))}
+            </span>
+          ))}
+        </div>
+        <svg
+          role="img"
+          aria-label={`Body measurements over ${ordered.length} entries in centimeters`}
+        >
+          <title>Waist, hips, and glutes measurements</title>
+          {[0, 1, 2, 3].map((i) => (
             <line
-              x1="36"
-              x2="530"
+              key={i}
+              x1="0"
+              x2="100%"
               y1={16 + i * 40}
               y2={16 + i * 40}
-              stroke="#e8e7df"
-              strokeDasharray="3 5"
+              className="chart-gridline"
             />
-            <text x="0" y={20 + i * 40} fill="#83867b" fontSize="11">
-              {Math.round(min + range * (1 - i / 3))}
-            </text>
-          </g>
-        ))}
-        {lines.map(([key, color]) => (
-          <g key={key}>
-            <polyline
-              fill="none"
-              stroke={color}
-              strokeWidth="2.5"
-              strokeLinejoin="round"
-              points={ordered
-                .map(
-                  (m, i) =>
-                    `${36 + i * (494 / Math.max(ordered.length - 1, 1))},${16 + (1 - (m[key] - min) / range) * 120}`,
-                )
-                .join(" ")}
-            />
-            {ordered.map((m, i) => (
-              <circle
-                key={m.id}
-                cx={36 + i * (494 / Math.max(ordered.length - 1, 1))}
-                cy={16 + (1 - (m[key] - min) / range) * 120}
-                r="3"
-                fill={color}
-              />
-            ))}
-          </g>
-        ))}
-      </svg>
+          ))}
+          {lines.map(([key, color]) => (
+            <g key={key}>
+              {ordered.slice(1).map((m, i) => (
+                <line
+                  key={m.id}
+                  x1={`${(i * 100) / Math.max(ordered.length - 1, 1)}%`}
+                  x2={`${((i + 1) * 100) / Math.max(ordered.length - 1, 1)}%`}
+                  y1={16 + (1 - (ordered[i][key] - min) / range) * 120}
+                  y2={16 + (1 - (m[key] - min) / range) * 120}
+                  stroke={color}
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+              ))}
+              {ordered.map((m, i) => (
+                <circle
+                  key={m.id}
+                  cx={`${(i * 100) / Math.max(ordered.length - 1, 1)}%`}
+                  cy={16 + (1 - (m[key] - min) / range) * 120}
+                  r="3"
+                  fill={color}
+                />
+              ))}
+            </g>
+          ))}
+        </svg>
+      </div>
       <div className="chart-dates">
         <span>{ordered[0].date}</span>
         <span>{ordered[ordered.length - 1].date}</span>
@@ -382,7 +385,8 @@ export default function App() {
     setMobile(false);
     setSearch("");
     setExtraError("");
-    document.getElementById("main-content")?.focus();
+    document.getElementById("main-content")?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
   }
   async function update<K extends Collection>(
     collection: K,
@@ -875,7 +879,7 @@ export default function App() {
             <>
               {view === "overview" ? (
                 <section
-                  className="editorial-hero editorial-hero-tight"
+                  className="editorial-hero"
                   aria-labelledby="editorial-welcome"
                 >
                   <div className="editorial-copy">
@@ -891,8 +895,35 @@ export default function App() {
                     <p className="hero-subtitle">
                       A space for everything you’re becoming.
                     </p>
+                    <div className="weather editorial-weather">
+                      <CloudSun size={44} weight="thin" />
+                      <div>
+                        <strong>
+                          {weather?.temperature != null
+                            ? `${Math.round(weather.temperature)}°`
+                            : "—°"}
+                        </strong>
+                        <span>
+                          {weather?.condition ?? "Weather unavailable"}
+                        </span>
+                        <small>
+                          {weather?.city ?? state.profile.city}
+                          {weather?.source === "demo"
+                            ? " · Sample weather"
+                            : ""}
+                        </small>
+                        <a
+                          className="small muted"
+                          href="https://open-meteo.com/"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Weather by Open-Meteo
+                        </a>
+                      </div>
+                    </div>
                   </div>
-                  <div className="editorial-art editorial-art-close">
+                  <div className="editorial-art">
                     <img
                       src="/art/heart-ribbon.png"
                       alt=""
@@ -903,34 +934,9 @@ export default function App() {
                       VOL. 01 / THE EVERYDAY EDIT
                     </span>
                   </div>
-                  <div className="weather editorial-weather">
-                    <div className="weather-stat">
-                      <CloudSun size={30} weight="thin" />
-                      <strong>
-                        {weather?.temperature != null
-                          ? `${Math.round(weather.temperature)}°`
-                          : "—°"}
-                      </strong>
-                      <span>{weather?.condition ?? "Weather unavailable"}</span>
-                    </div>
-                    <div className="weather-location">
-                      <span>{weather?.city ?? state.profile.city}</span>
-                      {weather?.source === "demo" && (
-                        <small>Sample weather</small>
-                      )}
-                    </div>
-                    <a
-                      className="weather-source"
-                      href="https://open-meteo.com/"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Weather by Open-Meteo
-                    </a>
-                  </div>
                 </section>
               ) : (
-                <div className={`page-heading page-heading--${view}`}>
+                <div className="page-heading">
                   <div>
                     <span className="eyebrow">YOUR PERSONAL UNIVERSE</span>
                     <h1>{pageCopy[view][0]}</h1>
@@ -996,7 +1002,7 @@ export default function App() {
                     </div>
                     <dl className="daily-metrics">
                       <div className="daily-metric">
-                        <dt>Tasks left</dt>
+                        <dt>Open tasks · all dates</dt>
                         <dd>
                           {state.tasks.filter((task) => !task.completed).length}
                         </dd>
@@ -1050,283 +1056,267 @@ export default function App() {
                       <ArrowRight size={18} />
                     </button>
                   </div>
-                  <div className="dashboard-grid dashboard-workspace">
-                    <div className="dashboard-main">
-                      <section className="card today-card">
-                        <SectionTitle
-                          title="Today’s little plan"
-                          icon={<CalendarBlank size={20} />}
-                          action={() => navigate("planner")}
-                        />
-                        <div className="week-strip">
-                          {days.map((day) => (
-                            <button
-                              key={day}
-                              className={day === selectedDate ? "selected" : ""}
-                              onClick={() => setSelectedDate(day)}
-                            >
-                              <span>
-                                {new Date(`${day}T12:00:00`)
-                                  .toLocaleDateString("en", {
-                                    weekday: "short",
-                                  })
-                                  .slice(0, 1)}
-                              </span>
-                              <strong>{Number(day.slice(-2))}</strong>
-                              <i
-                                className={
-                                  state.events.some(
-                                    (e) => localDate(new Date(e.start)) === day,
-                                  )
-                                    ? "has-events"
-                                    : ""
-                                }
-                              />
-                            </button>
-                          ))}
-                        </div>
-                        <div className="schedule-list">
-                          {state.events
-                            .filter(
-                              (e) =>
-                                localDate(new Date(e.start)) === selectedDate,
-                            )
-                            .sort(
-                              (a, b) =>
-                                Date.parse(a.start) - Date.parse(b.start),
-                            )
-                            .slice(0, 3)
-                            .map((event) => (
-                              <button
-                                className="schedule-event"
-                                key={event.id}
-                                onClick={() => edit("events", event)}
-                              >
-                                <span className="event-time">
-                                  {timeLabel(event.start)}
-                                </span>
-                                <i
-                                  style={{
-                                    background: resolveColor(event.color),
-                                  }}
-                                />
-                                <span>
-                                  <strong>{event.title}</strong>
-                                  <small>
-                                    {timeLabel(event.start)} –{" "}
-                                    {timeLabel(event.end)}{" "}
-                                    <span>
-                                      ·{" "}
-                                      {event.source === "google"
-                                        ? "Google Calendar"
-                                        : "Personal"}
-                                    </span>
-                                  </small>
-                                </span>
-                                <ArrowUpRight size={16} />
-                              </button>
-                            ))}
-                          {!state.events.some(
-                            (e) =>
-                              localDate(new Date(e.start)) === selectedDate,
-                          ) && (
-                            <Empty
-                              action={() => edit("events")}
-                              label="Add an event"
-                            >
-                              A little breathing room. Your calendar is clear.
-                            </Empty>
-                          )}
-                        </div>
-                        <div className="task-section-label">
-                          <span>YOUR NEXT SMALL STEPS</span>
-                          <button
-                            className="icon-button"
-                            aria-label="Add task"
-                            onClick={() => edit("tasks")}
-                          >
-                            <Plus size={17} />
-                          </button>
-                        </div>
-                        {state.tasks
-                          .filter(
-                            (t) => !t.due_date || t.due_date === selectedDate,
-                          )
-                          .slice(0, 4)
-                          .map(taskRow)}
-                        {!state.tasks.some(
-                          (t) => !t.due_date || t.due_date === selectedDate,
-                        ) && (
-                          <p className="muted small">
-                            No tasks for this day. Enjoy the space.
-                          </p>
-                        )}
-                      </section>
-                      <section className="card reading-card reading-card-inline">
-                        <SectionTitle
-                          title="A few pages a day"
-                          icon={<BookOpen size={20} />}
-                          action={() => navigate("books")}
-                          label="My bookshelf"
-                        />
-                        <div className="dashboard-books">
-                          {state.books
-                            .filter((b) => b.status === "reading")
-                            .slice(0, 2)
-                            .map((b) => bookCard(b, true))}
-                        </div>
-                        {!state.books.some((b) => b.status === "reading") && (
-                          <Empty
-                            action={() => edit("books")}
-                            label="Add a book"
-                          >
-                            Your next chapter is waiting.
-                          </Empty>
-                        )}
-                        <div className="reading-goal">
-                          <span>
-                            <BookOpen size={16} />
-                            {
-                              state.books.filter((b) => b.status === "finished")
-                                .length
-                            }{" "}
-                            of {state.profile.reading_goal} books this year
-                          </span>
-                          <span>One page at a time.</span>
-                        </div>
-                      </section>
-                      <div className="dashboard-note">
-                        <Board
-                          notes={state.stickers}
-                          compact
-                          onAdd={() => edit("stickers")}
-                          onEdit={(note) => edit("stickers", note)}
-                          onMove={(note, x, y) =>
-                            update("stickers", note.id, { x, y })
-                          }
-                        />
-                      </div>
-                    </div>
-                    <aside
-                      className="dashboard-rail"
-                      aria-label="Daily wellbeing"
-                    >
-                      <Focus
-                        sessions={state.focus_sessions}
-                        onComplete={completeFocus}
-                        compact
+                  <div className="dashboard-grid">
+                    <section className="card today-card">
+                      <SectionTitle
+                        title="Today’s little plan"
+                        icon={<CalendarBlank size={20} />}
+                        action={() => navigate("planner")}
                       />
-                      <section className="card habits-card">
-                        <SectionTitle
-                          title="Little rituals"
-                          icon={<Flower size={20} />}
-                          action={() => navigate("habits")}
-                        />
-                        <p className="muted">
-                          Small things that make you feel like you.
-                        </p>
-                        <div className="dashboard-habits">
-                          {state.habits.slice(0, 4).map((habit) => (
-                            <button
+                      <div className="week-strip">
+                        {days.map((day) => (
+                          <button
+                            key={day}
+                            className={day === selectedDate ? "selected" : ""}
+                            onClick={() => setSelectedDate(day)}
+                          >
+                            <span>
+                              {new Date(`${day}T12:00:00`)
+                                .toLocaleDateString("en", { weekday: "short" })
+                                .slice(0, 1)}
+                            </span>
+                            <strong>{Number(day.slice(-2))}</strong>
+                            <i
                               className={
-                                habit.days.includes(today) ? "checked" : ""
-                              }
-                              disabled={pending.includes(habit.id)}
-                              key={habit.id}
-                              onClick={() => void checkin(habit.id)}
-                              aria-label={`Check in ${habit.title}`}
-                            >
-                              <span
-                                className="habit-icon"
-                                style={{
-                                  background: resolveColor(habit.color),
-                                }}
-                              >
-                                <Leaf size={19} />
-                              </span>
-                              <span>{habit.title}</span>
-                              {habit.days.includes(today) ? (
-                                <CheckCircle size={23} weight="fill" />
-                              ) : (
-                                <Circle size={23} />
-                              )}
-                            </button>
-                          ))}
-                        </div>
-                        {!state.habits.length && (
-                          <Empty action={() => edit("habits")}>
-                            Start with one small ritual.
-                          </Empty>
-                        )}
-                        <div className="habit-summary">
-                          <span>
-                            {
-                              state.habits.filter((h) => h.days.includes(today))
-                                .length
-                            }
-                            <small> / {state.habits.length}</small>
-                          </span>
-                          <p>
-                            rituals today
-                            <br />
-                            <strong>Every little bit counts.</strong>
-                          </p>
-                          <Flower size={40} weight="thin" />
-                        </div>
-                      </section>
-                      <section className="card body-card workout-goal-card">
-                        <SectionTitle
-                          title="A little movement, every week"
-                          icon={<Heart size={20} />}
-                          action={() => navigate("wellness")}
-                        />
-                        <span className="small-label">WORKOUTS THIS WEEK</span>
-                        <div className="workout-goal-stat">
-                          <strong>{weeklyWorkoutCount}</strong>
-                          <span>
-                            {weeklyWorkoutGoal > 0
-                              ? `/ ${weeklyWorkoutGoal}`
-                              : "workouts"}
-                          </span>
-                        </div>
-                        {weeklyWorkoutGoal > 0 ? (
-                          <div className="workout-goal-progress">
-                            <Progress
-                              value={
-                                (weeklyWorkoutCount / weeklyWorkoutGoal) * 100
+                                state.events.some(
+                                  (e) => localDate(new Date(e.start)) === day,
+                                )
+                                  ? "has-events"
+                                  : ""
                               }
                             />
-                            <p className="small muted">
-                              {weeklyWorkoutCount >= weeklyWorkoutGoal
-                                ? "Your weekly goal, beautifully done."
-                                : "Every time you show up counts."}
-                            </p>
-                          </div>
-                        ) : (
-                          <p className="small muted">
-                            Move at your own pace, or set a weekly goal.
-                          </p>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="schedule-list">
+                        {state.events
+                          .filter(
+                            (e) =>
+                              localDate(new Date(e.start)) === selectedDate,
+                          )
+                          .sort(
+                            (a, b) => Date.parse(a.start) - Date.parse(b.start),
+                          )
+                          .slice(0, 3)
+                          .map((event) => (
+                            <button
+                              className="schedule-event"
+                              key={event.id}
+                              onClick={() => edit("events", event)}
+                            >
+                              <span className="event-time">
+                                {timeLabel(event.start)}
+                              </span>
+                              <i
+                                style={{
+                                  background: resolveColor(event.color),
+                                }}
+                              />
+                              <span>
+                                <strong>{event.title}</strong>
+                                <small>
+                                  {timeLabel(event.start)} –{" "}
+                                  {timeLabel(event.end)}{" "}
+                                  <span>
+                                    ·{" "}
+                                    {event.source === "google"
+                                      ? "Google Calendar"
+                                      : "Personal"}
+                                  </span>
+                                </small>
+                              </span>
+                              <ArrowUpRight size={16} />
+                            </button>
+                          ))}
+                        {!state.events.some(
+                          (e) => localDate(new Date(e.start)) === selectedDate,
+                        ) && (
+                          <Empty
+                            action={() => edit("events")}
+                            label="Add an event"
+                          >
+                            A little breathing room. Your calendar is clear.
+                          </Empty>
                         )}
+                      </div>
+                      <div className="task-section-label">
+                        <span>Tasks for this day</span>
                         <button
-                          className="text-button workout-goal-button"
-                          onClick={() =>
-                            setEditor({
-                              collection: "profile",
-                              item: state.profile,
-                            })
-                          }
+                          className="icon-button"
+                          aria-label="Add task"
+                          onClick={() => edit("tasks")}
                         >
-                          Edit weekly workout goal
-                          <ArrowUpRight size={16} />
+                          <Plus size={17} />
                         </button>
-                      </section>
-                    </aside>
+                      </div>
+                      {state.tasks
+                        .filter(
+                          (t) => !t.due_date || t.due_date === selectedDate,
+                        )
+                        .slice(0, 4)
+                        .map(taskRow)}
+                      {!state.tasks.some(
+                        (t) => !t.due_date || t.due_date === selectedDate,
+                      ) && (
+                        <p className="muted small">
+                          No tasks for this day. Enjoy the space.
+                        </p>
+                      )}
+                    </section>
+                    <Focus
+                      sessions={state.focus_sessions}
+                      onComplete={completeFocus}
+                      compact
+                    />
+                    <section className="card reading-card">
+                      <SectionTitle
+                        title="A few pages a day"
+                        icon={<BookOpen size={20} />}
+                        action={() => navigate("books")}
+                        label="My bookshelf"
+                      />
+                      <div className="dashboard-books">
+                        {state.books
+                          .filter((b) => b.status === "reading")
+                          .slice(0, 2)
+                          .map((b) => bookCard(b, true))}
+                      </div>
+                      {!state.books.some((b) => b.status === "reading") && (
+                        <Empty action={() => edit("books")} label="Add a book">
+                          Your next chapter is waiting.
+                        </Empty>
+                      )}
+                      <div className="reading-goal">
+                        <span>
+                          <BookOpen size={16} />
+                          {
+                            state.books.filter((b) => b.status === "finished")
+                              .length
+                          }{" "}
+                          of {state.profile.reading_goal} books this year
+                        </span>
+                        <span>One page at a time.</span>
+                      </div>
+                    </section>
+                    <section className="card habits-card">
+                      <SectionTitle
+                        title="Little rituals"
+                        icon={<Flower size={20} />}
+                        action={() => navigate("habits")}
+                      />
+                      <p className="muted">
+                        Small things that make you feel like you.
+                      </p>
+                      <div className="dashboard-habits">
+                        {state.habits.slice(0, 4).map((habit) => (
+                          <button
+                            className={
+                              habit.days.includes(today) ? "checked" : ""
+                            }
+                            disabled={pending.includes(habit.id)}
+                            key={habit.id}
+                            onClick={() => void checkin(habit.id)}
+                            aria-label={`Check in ${habit.title}`}
+                          >
+                            <span
+                              className="habit-icon"
+                              style={{ background: resolveColor(habit.color) }}
+                            >
+                              <Leaf size={19} />
+                            </span>
+                            <span>{habit.title}</span>
+                            {habit.days.includes(today) ? (
+                              <CheckCircle size={23} weight="fill" />
+                            ) : (
+                              <Circle size={23} />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                      {!state.habits.length && (
+                        <Empty action={() => edit("habits")}>
+                          Start with one small ritual.
+                        </Empty>
+                      )}
+                      <div className="habit-summary">
+                        <span>
+                          {
+                            state.habits.filter((h) => h.days.includes(today))
+                              .length
+                          }
+                          <small> / {state.habits.length}</small>
+                        </span>
+                        <p>
+                          rituals today
+                          <br />
+                          <strong>Every little bit counts.</strong>
+                        </p>
+                        <Flower size={40} weight="thin" />
+                      </div>
+                    </section>
+                    <section className="card body-card workout-goal-card">
+                      <SectionTitle
+                        title="Movement this week"
+                        icon={<Heart size={20} />}
+                        action={() => navigate("wellness")}
+                      />
+                      <span className="small-label">WORKOUTS THIS WEEK</span>
+                      <div className="workout-goal-stat">
+                        <strong>{weeklyWorkoutCount}</strong>
+                        <span>
+                          {weeklyWorkoutGoal > 0
+                            ? `/ ${weeklyWorkoutGoal}`
+                            : "workouts"}
+                        </span>
+                      </div>
+                      {weeklyWorkoutGoal > 0 ? (
+                        <div className="workout-goal-progress">
+                          <Progress
+                            value={
+                              (weeklyWorkoutCount / weeklyWorkoutGoal) * 100
+                            }
+                          />
+                          <p className="small muted">
+                            {weeklyWorkoutCount >= weeklyWorkoutGoal
+                              ? "Your weekly goal, beautifully done."
+                              : "Every time you show up counts."}
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="small muted">
+                          Move at your own pace, or set a weekly goal.
+                        </p>
+                      )}
+                      <button
+                        className="text-button workout-goal-button"
+                        onClick={() =>
+                          setEditor({
+                            collection: "profile",
+                            item: state.profile,
+                          })
+                        }
+                      >
+                        Edit weekly workout goal
+                        <ArrowUpRight size={16} />
+                      </button>
+                    </section>
+                    <div className="dashboard-note">
+                      <Board
+                        notes={state.stickers}
+                        compact
+                        onAdd={() => edit("stickers")}
+                        onEdit={(note) => edit("stickers", note)}
+                        onMove={(note, x, y) =>
+                          update("stickers", note.id, { x, y })
+                        }
+                      />
+                    </div>
                   </div>
                 </>
               )}
               {view === "planner" && (
                 <div className="planner-grid">
-                  <section className="card calendar-panel">
+                  <section className="card">
                     <SectionTitle
                       title="Your calendar"
                       action={() => edit("events")}
@@ -1407,7 +1397,7 @@ export default function App() {
                       )}
                     </div>
                   </section>
-                  <section className="card tasks-panel">
+                  <section className="card">
                     <SectionTitle
                       title="One small step at a time"
                       action={() => edit("tasks")}
@@ -1510,136 +1500,120 @@ export default function App() {
               )}
               {view === "books" && (
                 <>
-                  <div className="reading-overview">
-                    <div className="reading-banner">
-                      <BookOpen size={40} weight="thin" />
-                      <div>
-                        <h2>Your year in stories</h2>
-                        <p>
-                          {
-                            state.books.filter((b) => b.status === "finished")
-                              .length
-                          }{" "}
-                          books finished. {state.profile.reading_goal} worlds to
-                          discover.
+                  <div className="reading-banner">
+                    <BookOpen size={40} weight="thin" />
+                    <div>
+                      <h2>Your year in stories</h2>
+                      <p>
+                        {
+                          state.books.filter((b) => b.status === "finished")
+                            .length
+                        }{" "}
+                        books finished. {state.profile.reading_goal} worlds to
+                        discover.
+                      </p>
+                    </div>
+                    <div>
+                      <strong>
+                        {
+                          state.books.filter((b) => b.status === "finished")
+                            .length
+                        }
+                        <span> / {state.profile.reading_goal}</span>
+                      </strong>
+                      <Progress
+                        value={
+                          (state.books.filter((b) => b.status === "finished")
+                            .length /
+                            state.profile.reading_goal) *
+                          100
+                        }
+                      />
+                    </div>
+                  </div>
+                  {state.habits
+                    .filter((habit) => /read/i.test(habit.title))
+                    .slice(0, 1)
+                    .map((habit) => (
+                      <section
+                        className="card reading-ritual-card"
+                        key={habit.id}
+                      >
+                        <SectionTitle
+                          title={`Reading ritual · ${habit.title}`}
+                        />
+                        <p className="small muted">
+                          Daily check-ins from Little rituals ·{" "}
+                          {currentStreak(habit.days)} day streak
                         </p>
-                      </div>
-                      <div>
-                        <strong>
-                          {
-                            state.books.filter((b) => b.status === "finished")
-                              .length
-                          }
-                          <span> / {state.profile.reading_goal}</span>
-                        </strong>
-                        <Progress
-                          value={
-                            (state.books.filter((b) => b.status === "finished")
-                              .length /
-                              state.profile.reading_goal) *
-                            100
+                        <div className="week-strip">
+                          {days.map((day) => (
+                            <button
+                              key={day}
+                              className={
+                                habit.days.includes(day) ? "selected" : ""
+                              }
+                              disabled={
+                                pending.includes(habit.id) || day > today
+                              }
+                              aria-label={`Reading ritual ${day}`}
+                              onClick={() => void checkin(habit.id, day)}
+                            >
+                              <span>
+                                {new Date(`${day}T12:00:00`).toLocaleDateString(
+                                  "en",
+                                  { weekday: "short" },
+                                )}
+                              </span>
+                              <strong>
+                                {habit.days.includes(day) ? (
+                                  <Check size={18} />
+                                ) : (
+                                  Number(day.slice(-2))
+                                )}
+                              </strong>
+                            </button>
+                          ))}
+                        </div>
+                      </section>
+                    ))}
+                  {(["reading", "wishlist", "finished"] as const).map(
+                    (status) => (
+                      <section className="book-section" key={status}>
+                        <SectionTitle
+                          title={
+                            status === "reading"
+                              ? "On your nightstand"
+                              : status === "wishlist"
+                                ? "The next chapter"
+                                : "Loved & finished"
                           }
                         />
-                      </div>
-                    </div>
-                    {state.habits
-                      .filter((habit) => /read/i.test(habit.title))
-                      .slice(0, 1)
-                      .map((habit) => (
-                        <section
-                          className="card reading-ritual-card"
-                          key={habit.id}
-                        >
-                          <SectionTitle
-                            title={`Reading ritual · ${habit.title}`}
-                          />
-                          <p className="small muted">
-                            Daily check-ins from Little rituals ·{" "}
-                            {currentStreak(habit.days)} day streak
-                          </p>
-                          <div className="week-strip">
-                            {days.map((day) => (
-                              <button
-                                key={day}
-                                className={
-                                  habit.days.includes(day) ? "selected" : ""
-                                }
-                                disabled={
-                                  pending.includes(habit.id) || day > today
-                                }
-                                aria-label={`Reading ritual ${day}`}
-                                onClick={() => void checkin(habit.id, day)}
-                              >
-                                <span>
-                                  {new Date(
-                                    `${day}T12:00:00`,
-                                  ).toLocaleDateString("en", {
-                                    weekday: "short",
-                                  })}
-                                </span>
-                                <strong>
-                                  {habit.days.includes(day) ? (
-                                    <Check size={18} />
-                                  ) : (
-                                    Number(day.slice(-2))
-                                  )}
-                                </strong>
-                              </button>
-                            ))}
-                          </div>
-                        </section>
-                      ))}
-                  </div>
-                  <div className="books-workspace">
-                    {[
-                      {
-                        className: "books-current",
-                        statuses: ["reading"] as const,
-                      },
-                      {
-                        className: "books-library",
-                        statuses: ["wishlist", "finished"] as const,
-                      },
-                    ].map((group) => (
-                      <div className={group.className} key={group.className}>
-                        {group.statuses.map((status) => (
-                          <section className="book-section" key={status}>
-                            <SectionTitle
-                              title={
-                                status === "reading"
-                                  ? "On your nightstand"
-                                  : status === "wishlist"
-                                    ? "The next chapter"
-                                    : "Loved & finished"
-                              }
-                            />
-                            <div className="books-grid">
-                              {state.books
-                                .filter((b) => b.status === status)
-                                .map((b) => bookCard(b))}
-                            </div>
-                            {!state.books.some((b) => b.status === status) && (
-                              <Empty
-                                action={() => edit("books")}
-                                label="Add a book"
-                              >
-                                {status === "reading"
-                                  ? "Make room for a good book."
-                                  : status === "wishlist"
-                                    ? "Save a story for later."
-                                    : "Your finished stories will live here."}
-                              </Empty>
-                            )}
-                          </section>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
+                        <div className="books-grid">
+                          {state.books
+                            .filter((b) => b.status === status)
+                            .map((b) => bookCard(b))}
+                        </div>
+                        {!state.books.some((b) => b.status === status) && (
+                          <Empty
+                            action={() => edit("books")}
+                            label="Add a book"
+                          >
+                            {status === "reading"
+                              ? "Make room for a good book."
+                              : status === "wishlist"
+                                ? "Save a story for later."
+                                : "Your finished stories will live here."}
+                          </Empty>
+                        )}
+                      </section>
+                    ),
+                  )}
                 </>
               )}
               {view === "wellness" && (
                 <div className="wellness-grid">
-                  <section className="card chart-card measurements-panel">
+                  <section className="card chart-card">
                     <SectionTitle
                       title="Your body, over time"
                       action={() => edit("measurements")}
@@ -1705,7 +1679,7 @@ export default function App() {
                       </table>
                     </div>
                   </section>
-                  <section className="card movement-panel">
+                  <section className="card">
                     <SectionTitle
                       title="Movement that feels good"
                       action={() => edit("workouts")}
@@ -2030,7 +2004,7 @@ export default function App() {
                   <Asterisk size={15} /> Made for your kind of life.
                 </span>
                 <span>A little progress is still progress.</span>
-                {state && view !== "assistant" && !chatOpen && (
+                {view !== "assistant" && !chatOpen && (
                   <button
                     className="floating-assistant"
                     onClick={() => setChatOpen(true)}

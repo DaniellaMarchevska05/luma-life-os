@@ -15,7 +15,9 @@ uv sync --directory backend --frozen
 npm run dev
 ```
 
-Open **http://127.0.0.1:5173**. The local command explicitly enables a demo workspace with realistic sample data, saved in `backend/luma.db`. Changes survive reloads and server restarts. It needs no AI key. Local assistant commands are labelled demo commands; they perform real local database actions.
+Open **http://127.0.0.1:5173**. The local command reads private configuration from `backend/.env`; environment variables override it. Without configuration it enables a demo workspace with sample data saved in `backend/luma.db`. Set `DEMO_MODE=false` and a unique `OWNER_PASSWORD` to require sign-in. Changes survive reloads and server restarts. Without an AI key, assistant commands are explicitly labelled demo commands.
+
+For daily local use with the compiled frontend, run `npm start`. It builds the frontend and starts both services on loopback at the same URL. This is a local production-build preview, not the public deployment server. Public hosting uses the authenticated HTTPS/PostgreSQL configuration below. Keep `OPENAI_API_KEY` in `backend/.env`, never in frontend variables. `APP_TIMEZONE` controls the assistant's local date and daily summary; it defaults to `Europe/Prague`.
 
 For PostgreSQL + pgvector, use Docker:
 

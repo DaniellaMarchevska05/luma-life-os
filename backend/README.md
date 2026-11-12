@@ -34,6 +34,7 @@ Environment variables override `backend/.env` when launched with `uv --directory
 | `OPENAI_API_KEY` | Empty selects deterministic demo assistant; populated enables live structured planning and voice. |
 | `OPENAI_MODEL` | `gpt-4.1-mini`, configurable for an account-supported Responses structured-output model. |
 | `OPENAI_REALTIME_MODEL` | `gpt-realtime`, configurable for an account-supported Realtime model. |
+| `APP_TIMEZONE` | `Europe/Prague`; validated IANA timezone for live assistant date context and daily summaries. |
 | `OPENAI_INPUT_COST_PER_MILLION`, `OPENAI_OUTPUT_COST_PER_MILLION` | Optional USD rates; empty/whitespace values normalize to unset. Cost is `null` without both rates; token counts still recorded. Configure current account/model pricing; no invented cost estimates. |
 | `GOOGLE_ACCESS_TOKEN` | Optional bearer OAuth access token with Calendar read access. |
 | `GOOGLE_CALENDAR_ID` | `primary`. |

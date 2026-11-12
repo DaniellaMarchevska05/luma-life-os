@@ -1,46 +1,59 @@
-# Composition review — 12 November 2026
+# Current composition — first pink direction refined
 
-The running application was captured and inspected against the supplied editorial, scrapbook, iridescent and perfume-ticket references. This pass retains the existing palette, typefaces, artwork and features.
+The running app now uses the first pink visual direction with later functionality retained. Refinements target MacBook-sized browser space: remove the unused 59px header band, reduce doubled section gaps, size shelves deliberately, and let Focus history follow its contents. The earlier redesign below was superseded and is retained only as historical evidence.
 
-## Measured changes
+At 1440×800 the dashboard Start focus control is at y743.5–783.5; at 1280×720 it still needs scrolling. Dedicated Focus controls finish around y698. Book covers are 190×263.9 rather than growing with the shelf; collapsed wishlist rows are approximately 174.5px. User-selected cover colors remain unchanged.
 
-Measurements use the existing local dataset at a 1440 × 900 viewport after fonts and artwork load. Positions change with user content; these are observations, not fixed layout requirements.
+Fresh browser captures cover six views at 1440×800, 1280×720 and 390×844 in `artifacts/production-readiness/design/final/`; current authenticated build captures are `artifacts/production-readiness/running-{dashboard,focus,books}.png`. Independent review found no blocking regression within its reviewed scope. See [verification and limitations](VERIFICATION.md).
 
-| Region | Before | After |
-| --- | ---: | ---: |
-| Agenda starts | 534px | 393px |
-| Compact focus height | 604px | 299px |
-| Reading starts | 1162px | 719px |
-| Empty area caused by shared agenda/focus row | 224px | Removed through independent stacks |
+## Historical research-led composition — superseded
 
-The overview is 1456px tall at both 1440px and 1280px widths with this dataset. At 390px, its main and supporting stacks follow reading order and the document width remains 390px. Existing board coordinates remain intact inside its scrollable viewport.
+The preceding redesign and card restoration were not accepted by the user. This pass began with a dedicated research agent and an independent baseline critic before UI edits. Research covered all 23 supplied references, primary hierarchy/grid/type/color guidance, frontend design skills, and actual live sites with verified design awards. The resulting direction is documented in [DESIGN.md](DESIGN.md).
 
-## Rendered evidence
+## Fundamental problems addressed
 
-- [Desktop overview](images/overview.png)
-- [Mobile overview](images/mobile.png)
-- [Bookshelf composition](images/books.png)
-- [Focus and history](images/focus.png)
-- [Expanded wishlist find](images/wishlist.png)
+The previous interface introduced itself through several consecutive bands before useful work appeared. Similar card sizes assigned equal weight to unequal information, decorative headings competed with small task text, and the title/heart/weather lacked a clear grouping. Metrics also mixed scopes without stating them. Mobile chart labels technically fit but became approximately 5px tall when the SVG shrank.
 
-Local before/iteration captures and geometry reports are retained under ignored `artifacts/composition-before`, `artifacts/composition-pass1`, and `artifacts/composition-after`. Reference JPEGs are not redistributed.
+The current implementation joins the title and heart, consolidates context and assistant access into one toolbar, explicitly labels all-date open tasks, moves reading totals into the reading region, and gives plan, timer, books, care and notes different layouts. Rituals and movement share one supporting region. Dedicated Focus and Board headings are no longer repeated. The chart separates native-size labels from its responsive plot. These are structural and information-hierarchy changes as well as stylesheet changes; no feature or backend behavior was added.
 
-## Iterations and acceptance
+## Measured baseline and final result
 
-The first browser pass exposed intrinsic note-canvas sizing forcing the overview column wider than its grid. Constraining the internal grid track fixed that overflow. Subsequent screenshots exposed a mobile timer heading confined to one grid cell, undersized overview reading metadata, and the floating assistant overlapping inputs. These were corrected before final capture. Independent responsive testing then identified a clipped composer at 320px; the full-page mobile conversation now grows with its content.
+These observations use the same local dataset after fonts load. Content and dates change heights naturally; values are not fixed layout requirements.
 
-The full 25-test browser suite passed. After the final launcher relocation, six assistant/navigation/responsive tests passed again. ESLint, TypeScript and the Vite build passed. The backend and data contracts were not changed by this pass.
+| Observation                  |       Baseline |       Final |
+| ---------------------------- | -------------: | ----------: |
+| Desktop 1440px plan top      |          492px |       334px |
+| Laptop 1280px plan top       |          428px |       306px |
+| Mobile 390px plan top        |          558px |       385px |
+| Desktop compact Focus height |          372px |       308px |
+| Desktop reading top          |          884px |       712px |
+| Mobile Focus top             |          906px |       746px |
+| Mobile chart axis text       | ~5px effective | 12px native |
 
-Independent source/runtime review found no new high/medium functional issue: all existing event handlers were preserved, rendered notes matched their offscreen measurements at 320/390/768/1440px, and long capsule notes and draft-only book contrast correction remained functional. Existing user-selected dark cover colors remain unchanged; their editor provides the explicit correction control.
+The desktop plan is the dominant working region. Mobile retains plan then Focus in DOM and visual order. The overview does not claim that all tasks or sections fit one screen. More populated days were checked using browser-only response overrides, without changing stored data.
 
-## Independent visual assessment
+## Iteration and independent criticism
 
-Herdr visual critic `w2:p7` captured and viewed overview, focus, bookshelf and wishlist at desktop 1440×900, laptop 1280×720 and mobile 390×844. Its conservative subjective overall score was **about 7.2/10**, with no blocking layout defect observed. Overview averages improved from 5.3 to 7.3 on desktop, 4.8 to 7.0 on laptop, and 4.9 to 6.8 on mobile. These are one reviewer's judgments, not objective test results or a claim of reference-level perfection.
+The first implementation exposed an unused fourth shelf column caused by auto-fill; auto-fit now distributes the actual collection. Agenda and care spacing were then reduced where separators and inherited margins added unnecessary volume. Book covers remain bounded instead of growing to fill the shelf. Native chart labels fixed a real readability defect that document-width checks missed.
 
-The final laptop bookshelf check places all three cover tops at 380.4px and all reading-progress lines at or above 709.9px. Cover footer text retains 16px clearance. Timer secondary text is 11px, overview reading progress 12px, and the mobile header assistant target 44×44px.
+The independent reviewer captured all ten views at four sizes during the audit, viewed all desktop types and representative mobile screens, and captured/viewed six fresh overview/books combinations after refinement. Their assessment is a substantially more coherent personal editorial workspace with no blocking regression in the reviewed scope. This is neither user acceptance nor a claim of award-level finish.
 
-Remaining intentional tradeoffs: mobile displays the main stack before the wellbeing rail, putting the overview timer farther down the page; Focus remains directly available in navigation. Existing user-chosen low-contrast book colors are preserved and can be corrected explicitly in the editor. These limitations are not hidden by the test results.
+Independent AST comparison confirms all 60 App event attributes are identical as a multiset; state/handler statements and non-chart functions are unchanged. Focus and Board pre-render logic is unchanged. The new chart preserves data ordering, ranges and point positions while using percentage x coordinates and native pixel heights.
 
-Responsive review verified the mobile chat repair at 320×720, 320×480 and 390×600: messages retain space, the composer and disclaimer remain within the content-sized panel, and page scrolling reaches the unobscured Send button. No message was sent during this read-only review.
+## Verification and evidence
 
-The responsive tester `w2:p8` inspected all ten views at 320×720, 390×844, 768×1024, 1280×720, 1440×900 and 1920×1080: 60/60 had no document overflow or page errors. Seven editors at three viewport sizes produced 21/21 contained, scrollable, Escape-dismissible dialogs. The final chat-specific evidence supersedes earlier screenshots of its clipped state. One pre-existing keyboard issue remains outside this composition change: the nonmodal chat drawer does not move focus on opening or close with Escape; its Close button remains available. This is recorded rather than treated as a passed accessibility check.
+- Final matrix: ten views at 320×720, 390×844, 768×1024, 1280×720, 1440×900 and 1920×1080; no document overflow or page errors. Board/table internal scrolling is intentional.
+- Seven editors at three sizes, including 320×480; full-page and floating chat at four sizes. Short screens retain scrolling and reachable actions/composer. No messages or edits were submitted in the live-data audit.
+- Empty, dense, loading and error states checked at 320/1440 using response interception. No mutation requests or page errors.
+- All 25 existing Playwright tests passed against separate ports and a separate SQLite test database. Live workspace data was not used for test cleanup. ESLint and TypeScript/Vite build passed.
+- Actual screenshot viewing covered all desktop view types, critical mobile layouts, short chat, editors and synthetic-content states. Geometry alone is not used as a visual-quality verdict.
+
+Local evidence: `artifacts/art-direction/baseline`, `pass1`, `pass2`, `final`, and `states`; the final 60-view geometry is `artifacts/art-direction/final/geometry.json`. Research is `artifacts/design-research/research.txt`; the independent assessment is `artifacts/design-review/final-review.txt`. Artifacts are ignored by Git. Current preview images are in `docs/images`.
+
+## Limits and intentional choices
+
+Intrinsic content leaves about 46px below desktop Focus and 82px below reading before the next shared grid row. Stretching the cards would replace that exterior space with empty interiors. The independent reviewer accepted the asymmetry. At 1280×720, the longest current-book title puts its progress line just below the fold; normal scrolling exposes it without clipping.
+
+A saved dark-green book cover retains its user-selected low-contrast text; readable external metadata and the existing explicit editor correction remain. No saved color was silently changed. The existing nonmodal chat drawer still does not transfer focus on opening or close with Escape; its Close button remains available. This pass is not comprehensive accessibility certification. Real microphone/provider integrations were not exercised.
+
+Earlier evidence remains under `artifacts/restoration` and the older composition artifact directories. Their visual scores and acceptance language do not describe this implementation.
