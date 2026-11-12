@@ -1,5 +1,7 @@
 # Current composition — first pink direction refined
 
+The welcome panel now uses a centered, bounded inner composition on desktop: the headline and heart sit closer together, and the date/statistics strip shares the same edges. Typography, artwork and the 244px panel height are preserved. Nine browser widths from 320 to 1920px were captured without document overflow; narrower layouts remain unchanged. Independent screenshot review supported the grouping and prompted alignment of the trailing stars. Evidence: `artifacts/hero-spacing/`; [current welcome crop](images/welcome.png).
+
 The running app now uses the first pink visual direction with later functionality retained. Refinements target MacBook-sized browser space: remove the unused 59px header band, reduce doubled section gaps, size shelves deliberately, and let Focus history follow its contents. The earlier redesign below was superseded and is retained only as historical evidence.
 
 At 1440×800 the dashboard Start focus control is at y743.5–783.5; at 1280×720 it still needs scrolling. Dedicated Focus controls finish around y698. Book covers are 190×263.9 rather than growing with the shelf; collapsed wishlist rows are approximately 174.5px. User-selected cover colors remain unchanged.
