@@ -492,3 +492,8 @@
     white-space: normal;
   }
 }
+
+/* An expanded connection guide must not stretch the profile card. */
+.settings-grid {
+  align-items: start;
+}
