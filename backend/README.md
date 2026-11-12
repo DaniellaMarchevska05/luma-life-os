@@ -43,7 +43,7 @@ Environment variables override `backend/.env` when launched with `uv --directory
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Both required to enable metadata-only ingestion. |
 | `LANGFUSE_HOST` | `https://cloud.langfuse.com`; configure your trusted deployment. |
 
-Production startup fails when authentication, database, or origin requirements are missing. Put production behind HTTPS; cookie is HttpOnly, Secure in production, SameSite=Strict. Origin and Fetch-Metadata checks protect writes; websocket handshakes require an allowed Origin and owner session. Password login has a durable ten-attempt/five-minute limit. Logout revokes the server-side session. Do not expose demo mode on a public interface. There is no OAuth token refresh UI: operators provision and rotate Google access tokens and Notion integration tokens.
+Production startup fails when authentication, database, or origin requirements are missing. Put production behind HTTPS; cookie is HttpOnly, Secure in production, SameSite=Lax. Origin and Fetch-Metadata checks protect writes; websocket handshakes require an allowed Origin and owner session. Password login has a durable ten-attempt/five-minute limit. Logout revokes the server-side session. Do not expose demo mode on a public interface. Settings provides Google OAuth setup with automatic token renewal and a verified Notion internal connection form.
 
 ## Persistence, API additions, migrations
 
@@ -145,3 +145,14 @@ Server → client forwards Realtime JSON events such as `session.created`, `sess
 **This exact event name and `result` key are coordinated with the frontend.** UI renders the pending action and asks the owner to approve/reject through the existing REST endpoint. It must never autoapprove. The tool's result is also returned upstream so speech can honestly explain that approval is pending. Generic disconnect/provider failures emit `error` / `voice_unavailable` where possible. Raw provider audio is never passed into application CRUD directly.
 
 Implementation references: [OpenAI structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [OpenAI Realtime conversations](https://developers.openai.com/api/docs/guides/realtime-conversations).
+
+
+### Account connection setup
+
+Use **Settings → A connected life → Set up** in an authenticated owner workspace. Demo mode cannot save credentials. Google requires a Web application OAuth client, enabled Calendar API, configured consent screen and the exact redirect URI shown in the form. The requested scope is `calendar.events.readonly`; authorization uses session-bound, expiring, one-use state and PKCE. Sessions use Lax cookies for the top-level return; Origin and Fetch-Metadata checks still reject cross-site writes. Testing-mode Google apps may require reauthorization after seven days. OAuth attempts are process-local and must be restarted after an application restart.
+
+Notion uses an internal connection token with Read content permission. Add that connection to each page/database in Notion. Luma verifies identity and read access before saving. All accessible pages remain indexed; an optional database ID additionally selects pages to import as tasks. No Google/Notion writes are performed. Successful complete Google syncs reconcile removed events within the current 90-day window while preserving local events and history. Notion still reads up to the first 100 top-level blocks per page and does not reconcile deleted pages.
+
+Credentials are stored server-side in `PROVIDER_CREDENTIALS_PATH` (default `.local/providers.json`, mode 0600, atomic replacement), not in app records or browser storage. Docker persists this file on the `provider_credentials` volume at `/data/providers.json`. Protect and back up this volume as secret material. `APP_PUBLIC_URL` must match the browser origin and OAuth callback registration; production requires HTTPS. Credential validation errors omit inputs. Access logs are disabled in supplied launchers/proxy so OAuth codes do not enter URL logs.
+
+Disconnect removes Luma's stored authorization and stops sync; it preserves imported data and does not revoke the provider-side grant. Revoke that grant separately in Google/Notion if desired. Existing environment tokens remain supported, with explicit disconnect overrides saved locally. Multiple API processes need shared OAuth-attempt storage before enabling multi-worker deployment.

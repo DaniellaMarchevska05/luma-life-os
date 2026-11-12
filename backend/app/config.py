@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     app_timezone: str = "Europe/Prague"
     openai_input_cost_per_million: float | None = None
     openai_output_cost_per_million: float | None = None
+    app_public_url: str = "http://127.0.0.1:5173"
+    provider_credentials_path: str = ".local/providers.json"
     google_access_token: str = ""
     google_calendar_id: str = "primary"
     notion_token: str = ""
@@ -30,6 +32,22 @@ class Settings(BaseSettings):
     langfuse_secret_key: str = ""
     langfuse_host: str = "https://cloud.langfuse.com"
     seed_demo_data: bool = True
+
+    @field_validator("app_public_url")
+    @classmethod
+    def valid_app_url(cls, value: str) -> str:
+        from urllib.parse import urlsplit
+
+        url = urlsplit(value)
+        if url.username or url.password or url.query or url.fragment or url.path not in ("", "/"):
+            raise ValueError("APP_PUBLIC_URL must be an origin without a path or credentials")
+        if url.scheme != "https" and not (
+            url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1")
+        ):
+            raise ValueError("APP_PUBLIC_URL must use HTTPS, except for local development")
+        if not url.hostname:
+            raise ValueError("APP_PUBLIC_URL needs a hostname")
+        return value.rstrip("/")
 
     @field_validator("app_timezone")
     @classmethod
@@ -58,6 +76,8 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def secure_production(self) -> "Settings":
         if self.production:
+            if not self.app_public_url.startswith("https://"):
+                raise ValueError("Production requires HTTPS APP_PUBLIC_URL")
             if self.demo_mode or len(self.owner_password) < 16:
                 raise ValueError(
                     "Production requires OWNER_PASSWORD >=16 characters and DEMO_MODE=false"

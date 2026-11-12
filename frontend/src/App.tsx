@@ -27,11 +27,11 @@ import {
   Target,
   X,
   SignOut,
-  PlugsConnected,
   MagnifyingGlass,
   ArrowClockwise,
   Leaf,
 } from "@phosphor-icons/react";
+import Connections from "./Connections";
 import { api, ApiError, localDate, timeLabel } from "./api";
 import type {
   AppState,
@@ -39,7 +39,6 @@ import type {
   Collections,
   Item,
   Weather,
-  Integration,
   Task,
   Book,
   Measurement,
@@ -270,7 +269,9 @@ export default function App() {
   const [unauthorized, setUnauthorized] = useState(false);
   const [demo, setDemo] = useState(false);
   const [weather, setWeather] = useState<Weather>();
-  const [view, setView] = useState<View>("overview");
+  const [view, setView] = useState<View>(
+    window.location.hash === "#settings" ? "settings" : "overview",
+  );
   const [mobile, setMobile] = useState(false);
   const [editor, setEditor] = useState<EditorRequest>();
   const [toast, setToast] = useState("");
@@ -282,8 +283,6 @@ export default function App() {
     localDate().slice(0, 7),
   );
   const [selectedDate, setSelectedDate] = useState(localDate());
-  const [integrations, setIntegrations] = useState<Integration[]>([]);
-  const [extraError, setExtraError] = useState("");
   const [password, setPassword] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const noteCreateRequest = useRef<{
@@ -362,29 +361,11 @@ export default function App() {
     const timer = setTimeout(() => setToast(""), 4500);
     return () => clearTimeout(timer);
   }, [toast]);
-  useEffect(() => {
-    if (!state || view !== "settings") return;
-    let active = true;
-    api<Integration[]>("/integrations")
-      .then((data) => {
-        if (active) {
-          setIntegrations(data);
-          setExtraError("");
-        }
-      })
-      .catch((cause) => {
-        if (active) setExtraError(cause.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [view, state]);
   function navigate(next: View) {
     setView(next);
     setChatOpen(false);
     setMobile(false);
     setSearch("");
-    setExtraError("");
     document.getElementById("main-content")?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
@@ -1928,75 +1909,7 @@ export default function App() {
                       Sign out
                     </button>
                   </section>
-                  <section className="card">
-                    <SectionTitle
-                      title="A connected life"
-                      icon={<PlugsConnected size={21} />}
-                    />
-                    <p className="muted">
-                      Connect the tools that already feel like home.
-                    </p>
-                    {extraError && (
-                      <p className="error" role="alert">
-                        {extraError}
-                      </p>
-                    )}
-                    {integrations.map((integration) => (
-                      <div className="integration-row" key={integration.id}>
-                        <span className="integration-icon">
-                          {integration.name.charAt(0)}
-                        </span>
-                        <div>
-                          <strong>{integration.name}</strong>
-                          <p>{integration.description}</p>
-                          <span
-                            className={`connection-badge ${integration.status}`}
-                          >
-                            {integration.status.replace("_", " ")}
-                          </span>
-                        </div>
-                        {["google", "notion"].includes(integration.id) && (
-                          <button
-                            className="button secondary"
-                            disabled={
-                              integration.status !== "connected" ||
-                              pending.includes(integration.id)
-                            }
-                            onClick={async () => {
-                              setPending((p) => [...p, integration.id]);
-                              try {
-                                const result = await api<{ message?: string }>(
-                                  `/integrations/${integration.id}/sync`,
-                                  "POST",
-                                );
-                                setToast(result.message ?? "Sync finished.");
-                                await refresh();
-                              } catch (e) {
-                                setExtraError(
-                                  e instanceof Error
-                                    ? e.message
-                                    : "Could not sync.",
-                                );
-                              } finally {
-                                setPending((p) =>
-                                  p.filter((id) => id !== integration.id),
-                                );
-                              }
-                            }}
-                          >
-                            Sync
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                    {!integrations.length && !extraError && (
-                      <Empty>No connections are available yet.</Empty>
-                    )}
-                    <p className="small muted">
-                      Connection credentials are configured securely on the
-                      server. Unconfigured integrations do not sync.
-                    </p>
-                  </section>
+                  <Connections onSync={refresh} />
                 </div>
               )}
               <footer className="page-footer">

@@ -42,7 +42,7 @@ Open **http://localhost:8080**. See [deployment and operations](docs/DEPLOYMENT.
 | Thought board    | Arrange smaller notes freely; choose shapes/sizes, format text, preview, zoom and find every note                |
 | My wishlist      | Organize categories and saved links; expand relevant pictured sample finds for each wish                         |
 | Ask Luma         | Ask about saved information and request validated application actions; approve consequential changes             |
-| Settings         | Edit your profile and see provider configuration and sync status                                                 |
+| Settings         | Edit your profile, connect Google/Notion, and sync accounts                                                 |
 
 The [Chrome extension](extension/README.md) adds real navigation blocking, grouping duplicate website tabs, and a private focus journal. It runs independently of the web timer and does not transmit browsing history.
 
@@ -52,7 +52,7 @@ The assistant uses LangGraph to plan, validate, request approval, execute an all
 
 Without an AI key, try **“plan my day”**, **“add task: Read 20 pages”**, or **“find Czech”**. These are deterministic commands, not an impersonated live language model. Add `OPENAI_API_KEY` on the backend to enable the configured text and realtime voice models. Browser dictation is an explicitly labelled separate fallback.
 
-Google Calendar and Notion use real HTTP adapters when credentials are supplied. They never silently claim an external sync without credentials. Shopping recommendations are sample data with honest source labels and outbound search links; Luma does not scrape marketplaces, contact sellers, purchase anything, or invent live availability. Provider configuration and exact limitations are in [backend/README.md](backend/README.md).
+Google Calendar and Notion use real HTTP adapters. Connect them from authenticated Settings: Google uses read-only OAuth with token renewal; Notion verifies an internal connection token and imports only shared content. They never silently claim an external sync without credentials. Shopping recommendations are sample data with honest source labels and outbound search links; Luma does not scrape marketplaces, contact sellers, purchase anything, or invent live availability. Provider configuration and exact limitations are in [backend/README.md](backend/README.md).
 
 ## Architecture
 

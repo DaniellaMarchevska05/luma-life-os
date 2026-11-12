@@ -16,7 +16,9 @@ from pydantic import ValidationError
 from sqlalchemy import delete
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.responses import RedirectResponse
 
+from app.connections import GoogleConfiguration, NotionConfiguration
 from app.db import (
     Conversation,
     Document,
@@ -212,7 +214,7 @@ async def login(payload: Login, request: Request, response: Response) -> dict[st
         token,
         httponly=True,
         secure=s.production,
-        samesite="strict",
+        samesite="lax",
         max_age=s.session_ttl_seconds,
         path="/api",
     )
@@ -233,7 +235,7 @@ async def logout(request: Request, response: Response) -> dict[str, bool]:
         path="/api",
         secure=request.app.state.settings.production,
         httponly=True,
-        samesite="strict",
+        samesite="lax",
     )
     return {"authenticated": False}
 
@@ -264,6 +266,82 @@ async def weather(request: Request) -> dict[str, Any]:
 async def integrations(request: Request) -> list[dict[str, str]]:
     result: list[dict[str, str]] = request.app.state.providers.statuses()
     return result
+
+
+def editable_connections(request: Request) -> None:
+    if request.app.state.settings.demo_mode:
+        raise HTTPException(403, "Sign in to an owner-protected workspace to connect accounts.")
+
+
+@router.get("/integrations/setup")
+async def integration_setup(request: Request) -> dict[str, Any]:
+    return dict(request.app.state.providers.connections.setup())
+
+
+@router.post("/integrations/google/configure")
+async def configure_google(body: GoogleConfiguration, request: Request) -> dict[str, bool]:
+    editable_connections(request)
+    request.app.state.providers.connections.configure_google(body)
+    return {"configured": True}
+
+
+@router.post("/integrations/google/authorize")
+async def authorize_google(request: Request, response: Response) -> dict[str, str]:
+    editable_connections(request)
+    settings = request.app.state.settings
+    origin = request.headers.get("origin")
+    if origin and origin != settings.app_public_url:
+        raise HTTPException(
+            409, "Open Luma at " + settings.app_public_url + " before connecting Google."
+        )
+    token = request.cookies.get("luma_session", "")
+    url = request.app.state.providers.connections.authorize(token)
+    # Upgrade an existing pre-OAuth Strict cookie without changing the server session.
+    response.set_cookie(
+        "luma_session",
+        token,
+        httponly=True,
+        secure=settings.production,
+        samesite="lax",
+        path="/api",
+        max_age=settings.session_ttl_seconds,
+    )
+    return {"url": url}
+
+
+@router.get("/integrations/google/callback")
+async def google_callback(
+    request: Request, state: str = "", code: str = "", error: str = ""
+) -> Response:
+    editable_connections(request)
+    providers = request.app.state.providers
+    outcome = "connected"
+    try:
+        await providers.connections.callback(
+            providers.http, state, code, request.cookies.get("luma_session", ""), error
+        )
+    except (HTTPException, httpx.HTTPError):
+        outcome = "failed"
+    return RedirectResponse(
+        request.app.state.settings.app_public_url + "/?google=" + outcome + "#settings",
+        status_code=303,
+        headers={"Referrer-Policy": "no-referrer"},
+    )
+
+
+@router.post("/integrations/notion/configure")
+async def configure_notion(body: NotionConfiguration, request: Request) -> dict[str, bool]:
+    editable_connections(request)
+    providers = request.app.state.providers
+    await providers.connections.configure_notion(providers.http, body)
+    return {"connected": True}
+
+
+@router.delete("/integrations/{provider}/connection")
+async def disconnect_provider(provider: str, request: Request) -> dict[str, bool]:
+    editable_connections(request)
+    request.app.state.providers.connections.disconnect(provider)
+    return {"disconnected": True}
 
 
 @router.post("/integrations/{provider}/sync")

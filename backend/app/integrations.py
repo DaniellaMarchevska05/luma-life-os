@@ -5,6 +5,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote, urlencode
+from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy import delete, select
@@ -12,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalogue import CATALOGUE, FAMILY_ALIASES, ITEM_FAMILIES, ITEM_IMAGES
 from app.config import Settings
+from app.connections import Connections
 from app.db import Document, Record, index_record
 from app.models import Event, Task
 
@@ -44,6 +46,7 @@ async def request_json(
 class Providers:
     def __init__(self, settings: Settings):
         self.settings = settings
+        self.connections = Connections(settings)
         self.http = httpx.AsyncClient(timeout=httpx.Timeout(4), follow_redirects=False)
         self.weather_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
@@ -54,13 +57,13 @@ class Providers:
                 "id": "google",
                 "name": "Google Calendar",
                 "status": "connected" if s.google_access_token else "not_configured",
-                "description": "Read-only calendar import; configured credentials are verified on sync.",
+                "description": "Bring the next 90 days into your calendar. Google events stay read-only.",
             },
             {
                 "id": "notion",
                 "name": "Notion",
                 "status": "connected" if s.notion_token else "not_configured",
-                "description": "Read-only accessible page search and retrieval index; credentials verified on sync.",
+                "description": "Find shared pages with Luma. Optionally import a shared task database.",
             },
             {
                 "id": "openai",
@@ -131,7 +134,8 @@ class Providers:
             }
 
     async def sync_google(self, db: AsyncSession) -> dict[str, Any]:
-        if not self.settings.google_access_token:
+        token = await self.connections.google_token(self.http)
+        if not token:
             return {"status": "not_configured", "imported": 0}
         calendar = quote(self.settings.google_calendar_id, safe="")
         params: dict[str, Any] = {
@@ -141,13 +145,15 @@ class Providers:
             "timeMax": (datetime.now(UTC) + timedelta(days=90)).isoformat(),
         }
         count = 0
+        seen: set[str] = set()
+        complete = False
         for _ in range(20):
             data = await request_json(
                 self.http,
                 "GET",
                 f"https://www.googleapis.com/calendar/v3/calendars/{calendar}/events",
                 params=params,
-                headers={"Authorization": f"Bearer {self.settings.google_access_token}"},
+                headers={"Authorization": f"Bearer {token}"},
             )
             for item in data.get("items", []):
                 ident = "google-" + item["id"]
@@ -158,8 +164,16 @@ class Providers:
                         await db.execute(delete(Document).where(Document.id == ident))
                     continue
 
-                def event_time(value: dict[str, str]) -> str:
-                    return value.get("dateTime") or value["date"] + "T00:00:00+00:00"
+                def event_time(
+                    value: dict[str, str],
+                    timezone_name: str = data.get("timeZone") or self.settings.app_timezone,
+                ) -> str:
+                    if value.get("dateTime"):
+                        return value["dateTime"]
+                    timezone = ZoneInfo(timezone_name)
+                    return (
+                        datetime.fromisoformat(value["date"]).replace(tzinfo=timezone).isoformat()
+                    )
 
                 event = Event(
                     title=item.get("summary") or "Untitled event",
@@ -174,10 +188,27 @@ class Providers:
                     row = Record(id=ident, collection="events", data=event.model_dump(mode="json"))
                     db.add(row)
                 await index_record(db, row)
+                seen.add(ident)
                 count += 1
             if not data.get("nextPageToken"):
+                complete = True
                 break
             params["pageToken"] = data["nextPageToken"]
+        # Reconcile only the fully retrieved window, retaining historical/local events.
+        if complete:
+            start = datetime.fromisoformat(params["timeMin"])
+            end = datetime.fromisoformat(params["timeMax"])
+            for previous in (
+                await db.scalars(select(Record).where(Record.collection == "events"))
+            ).all():
+                if (
+                    previous.data.get("source") == "google"
+                    and previous.id not in seen
+                    and datetime.fromisoformat(previous.data["end"]) > start
+                    and datetime.fromisoformat(previous.data["start"]) < end
+                ):
+                    await db.delete(previous)
+                    await db.execute(delete(Document).where(Document.id == previous.id))
         return {
             "status": "connected",
             "imported": count,
@@ -194,6 +225,7 @@ class Providers:
         }
         body: dict[str, Any] = {"page_size": 100, "filter": {"value": "page", "property": "object"}}
         count = 0
+        tasks_imported = 0
         from app.db import embed
 
         for _ in range(10):
@@ -201,10 +233,11 @@ class Providers:
                 self.http, "POST", "https://api.notion.com/v1/search", headers=headers, json=body
             )
             for item in data.get("results", []):
-                if self.settings.notion_database_id and item.get("parent", {}).get(
-                    "database_id", ""
-                ).replace("-", "") != self.settings.notion_database_id.replace("-", ""):
-                    continue
+                task_database = bool(self.settings.notion_database_id) and item.get(
+                    "parent", {}
+                ).get("database_id", "").replace(
+                    "-", ""
+                ) == self.settings.notion_database_id.replace("-", "")
                 titles = [
                     p for p in item.get("properties", {}).values() if p.get("type") == "title"
                 ]
@@ -239,7 +272,7 @@ class Providers:
                             id=ident, content=content[:30000], embedding=embed(content[:30000])
                         )
                     )
-                if self.settings.notion_database_id:
+                if task_database:
                     properties = item.get("properties", {})
                     status_values = [
                         p.get("status", {}).get("name", "")
@@ -278,6 +311,7 @@ class Providers:
                         )
                         db.add(record)
                     await index_record(db, record)
+                    tasks_imported += 1
                 count += 1
             if not data.get("has_more"):
                 break
@@ -287,7 +321,7 @@ class Providers:
             "imported": count,
             "direction": "read_only",
             "scope": "accessible pages; first 100 top-level blocks per page",
-            "tasks_imported": count if self.settings.notion_database_id else 0,
+            "tasks_imported": tasks_imported,
         }
 
 
