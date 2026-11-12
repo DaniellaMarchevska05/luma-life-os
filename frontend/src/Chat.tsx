@@ -20,6 +20,7 @@ import type { ChatResponse, Message } from "./types";
 interface SpeechRecognitionLike {
   lang: string;
   interimResults: boolean;
+  continuous: boolean;
   onresult:
     | ((event: {
         results: ArrayLike<ArrayLike<{ transcript: string }>>;
@@ -57,6 +58,32 @@ export default function Chat({
   const [voiceNotice, setVoiceNotice] = useState("");
   const [mode, setMode] = useState("Checking connection");
   const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const inputRef = useRef(input);
+  const wantsDictation = useRef(false);
+  const restartDictation = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function updateInput(value: string) {
+    inputRef.current = value;
+    setInput(value);
+  }
+  function releaseDictation() {
+    wantsDictation.current = false;
+    if (restartDictation.current !== null)
+      clearTimeout(restartDictation.current);
+    restartDictation.current = null;
+    const speech = recognition.current;
+    recognition.current = null;
+    if (speech) {
+      speech.onresult = null;
+      speech.onerror = null;
+      speech.onend = null;
+      speech.abort();
+    }
+  }
+  function cancelDictation() {
+    releaseDictation();
+    setListening(false);
+    setVoiceNotice("");
+  }
   const end = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -74,7 +101,7 @@ export default function Chat({
         setMode(s.mode === "live" ? "Live assistant" : "Demo assistant"),
       )
       .catch(() => setMode("Assistant unavailable"));
-    return () => recognition.current?.abort();
+    return () => releaseDictation();
   }, []);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
@@ -93,8 +120,9 @@ export default function Chat({
       },
     ]);
   }
-  async function send(message = input) {
+  async function send(message = inputRef.current) {
     if (!message.trim() || busy) return;
+    cancelDictation();
     if (getChatSession().request?.body.message !== message)
       updateChatSession({
         request: {
@@ -104,7 +132,7 @@ export default function Chat({
       });
     const request = getChatSession().request!;
     const epoch = getChatEpoch();
-    setInput("");
+    updateInput("");
     setError("");
     setBusy(true);
     setMessages((m) =>
@@ -139,7 +167,7 @@ export default function Chat({
           e instanceof Error ? e.message : "Could not send your message.",
         );
       }
-      setInput(message);
+      if (!inputRef.current) updateInput(message);
     } finally {
       if (epoch === getChatEpoch()) setBusy(false);
     }
@@ -175,10 +203,19 @@ export default function Chat({
     }
   }
   function voice() {
-    if (listening) {
+    if (wantsDictation.current) {
+      wantsDictation.current = false;
+      if (restartDictation.current !== null)
+        clearTimeout(restartDictation.current);
+      restartDictation.current = null;
       recognition.current?.stop();
+      setListening(false);
+      setVoiceNotice(
+        "Dictation paused. Your text is kept; tap the microphone to continue.",
+      );
       return;
     }
+    if (busy) return;
     const browser = window as SpeechWindow;
     const Recognition =
       browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
@@ -188,36 +225,71 @@ export default function Chat({
       );
       return;
     }
-    const speech = new Recognition();
-    recognition.current = speech;
-    speech.lang = "en-US";
-    speech.interimResults = false;
-    speech.onresult = (e) => {
-      setInput(
-        Array.from(e.results)
-          .map((result) => result[0].transcript)
-          .join(" "),
-      );
-      setVoiceNotice("Dictation ready. Review the text, then send it to Luma.");
-    };
-    speech.onerror = (e) => {
-      setListening(false);
-      setVoiceNotice(
-        e.error === "not-allowed"
-          ? "Microphone permission was denied. Enable it in browser settings to use dictation."
-          : `Dictation stopped: ${e.error}. You can type instead.`,
-      );
-    };
-    speech.onend = () => setListening(false);
-    try {
-      speech.start();
-      setListening(true);
-      setVoiceNotice(
-        "Browser speech recognition is listening. Audio is handled by your browser’s speech service.",
-      );
-    } catch {
-      setVoiceNotice("Could not start the microphone. Please try again.");
+    // Invalidate a previous recording that is still delivering its final events.
+    releaseDictation();
+    wantsDictation.current = true;
+    const epoch = getChatEpoch();
+    function startSegment() {
+      restartDictation.current = null;
+      if (!wantsDictation.current || epoch !== getChatEpoch()) return;
+      const speech = new Recognition!();
+      const prefix = inputRef.current;
+      recognition.current = speech;
+      speech.lang = "en-US";
+      speech.continuous = true;
+      speech.interimResults = true;
+      speech.onresult = (event) => {
+        if (recognition.current !== speech || epoch !== getChatEpoch()) return;
+        // Results are cumulative for this recognition session. Replace only its
+        // speech suffix so interim revisions don't duplicate words or erase the draft.
+        const transcript = Array.from(event.results)
+          .map((result) => result[0]?.transcript ?? "")
+          .join(" ")
+          .trim();
+        const separator =
+          prefix && transcript && !/\s$/.test(prefix) ? " " : "";
+        updateInput(prefix + separator + transcript);
+      };
+      speech.onerror = (event) => {
+        if (recognition.current !== speech || epoch !== getChatEpoch()) return;
+        // Silence can end a browser session even in continuous mode. onend
+        // starts another session while the user still wants to dictate.
+        if (event.error === "no-speech") return;
+        releaseDictation();
+        setListening(false);
+        setVoiceNotice(
+          event.error === "not-allowed" || event.error === "service-not-allowed"
+            ? "Microphone permission was denied. Your text is kept. Enable access in browser settings to continue."
+            : "Dictation was interrupted. Your text is kept; tap the microphone to try again.",
+        );
+      };
+      speech.onend = () => {
+        if (recognition.current !== speech || epoch !== getChatEpoch()) return;
+        recognition.current = null;
+        speech.onresult = null;
+        speech.onerror = null;
+        speech.onend = null;
+        if (wantsDictation.current) {
+          restartDictation.current = setTimeout(startSegment, 250);
+        } else {
+          setListening(false);
+        }
+      };
+      try {
+        speech.start();
+        setListening(true);
+      } catch {
+        releaseDictation();
+        setListening(false);
+        setVoiceNotice(
+          "Could not start the microphone. Your text is kept; please try again.",
+        );
+      }
     }
+    setVoiceNotice(
+      "Take your time. Dictation stays on until you tap Stop or send. Audio is handled by your browser’s speech service.",
+    );
+    startSegment();
   }
   return (
     <section
@@ -341,7 +413,11 @@ export default function Chat({
           placeholder="A thought, a plan, a little help…"
           value={input}
           rows={2}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            // A queued speech result must never overwrite a manual correction.
+            cancelDictation();
+            updateInput(e.target.value);
+          }}
           onKeyDown={(e) => {
             if (
               e.key === "Enter" &&
@@ -364,6 +440,8 @@ export default function Chat({
               listening ? "Stop dictation" : "Start browser voice dictation"
             }
             onClick={voice}
+            disabled={busy && !listening}
+            aria-pressed={listening}
           >
             {listening ? <Stop weight="fill" /> : <Microphone size={20} />}
           </button>
