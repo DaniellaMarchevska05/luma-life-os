@@ -189,6 +189,7 @@ class Login(StrictModel):
 class ApprovalSummary(StrictModel):
     id: str
     summary: str
+    details: list[str] = Field(default_factory=list)
 
 
 class Action(StrictModel):

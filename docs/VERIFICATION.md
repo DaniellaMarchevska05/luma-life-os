@@ -9,6 +9,7 @@ The first pink visual direction is restored with later functional features retai
 - Visual review: 18 captures across six views at 1440×800, 1280×720 and 390×844, without horizontal overflow or page errors. Independent review found no blocking regression in its scope. The dashboard Focus action still needs scrolling at 1280×720.
 - Actual compiled app: all ten views reachable after owner login; reload retains login, logout protects state with HTTP 401. Saved workspace record digest remained unchanged.
 - Real OpenAI checks passed: structured task proposal, explicit approval before persistence, exact task title, idempotent replay and persistence after restart, using isolated test data. Authenticated realtime session handshake passed; microphone/audio hardware was not tested.
+- Follow-up approval copy uses a plain-language question and canonical validated detail lines instead of tool names/JSON. Eight focused backend cases and four browser readiness tests passed, including misleading model narration, boolean coercion, irrelevant malformed payloads, and unchanged approval gating.
 - Source secret scan and dependency audits found no issues in the scanned scope. The API key is backend-only, ignored by Git and absent from the frontend build.
 - Evidence: `artifacts/production-readiness/`, including `postgres-verification.json`, `browser-full-summary.json`, `navigation-recovery-run.log`, `live-workflow.json`, `running-app.json`, `design/final/` and `review/final-integrated-review.txt`.
 

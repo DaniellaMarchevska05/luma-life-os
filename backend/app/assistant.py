@@ -68,6 +68,59 @@ class Plan(StrictModel):
     data_json: str | None = Field(default=None, max_length=10000)
 
 
+def approval_copy(
+    plan: Plan, snapshot: dict[str, Any] | None, data: dict[str, Any]
+) -> tuple[str, list[str]]:
+    """Describe the validated change without exposing tool names or serialized payloads."""
+    title = (snapshot or {}).get("title") or data.get("title") or plan.text
+    destinations = {
+        "tasks": "your tasks",
+        "events": "your calendar",
+        "habits": "your rituals",
+        "books": "your bookshelf",
+        "measurements": "your measurements",
+        "workouts": "your workouts",
+        "stickers": "your thought board",
+        "wishlist": "your wishlist",
+        "focus_sessions": "your focus history",
+    }
+    if plan.tool in ("create_item", "add_task"):
+        destination = destinations.get(plan.collection or "tasks", "your workspace")
+        summary = f"Add “{title}” to {destination}?"
+    elif plan.tool == "delete_task":
+        summary = f"Delete “{title}” from your tasks?"
+    elif plan.tool == "complete_task":
+        summary = f"Mark “{title}” as complete?"
+    elif plan.tool == "checkin_habit":
+        summary = f"Check in for “{title}”?"
+    else:
+        summary = f"Update “{title}”?"
+    details = []
+    for key, value in data.items():
+        if key == "title" and plan.tool == "create_item":
+            continue
+        if plan.tool == "create_item" and (value is None or value == ""):
+            continue
+        if key == "completed":
+            if not value and plan.tool == "create_item":
+                continue
+            details.append("Status: " + ("Complete" if value else "To do"))
+            continue
+        if snapshot is not None and snapshot.get(key) == value:
+            continue
+        label = key.replace("_", " ").capitalize()
+        if value is None or value == "":
+            display = "Not set"
+        elif isinstance(value, bool):
+            display = "Yes" if value else "No"
+        elif isinstance(value, list):
+            display = ", ".join(str(item) for item in value) or "None"
+        else:
+            display = str(value)
+        details.append(f"{label}: {display}")
+    return summary, details
+
+
 class WorkflowState(TypedDict, total=False):
     message: str
     conversation_id: str
@@ -342,12 +395,25 @@ class Assistant:
                 expires_at=time.time() + 900,
             )
             db.add(approval)
-            summary = f"{plan.tool.replace('_', ' ')}: {plan.text}" + (
-                f" — {plan.data_json}" if plan.data_json else ""
-            )
+            data: dict[str, Any] = {}
+            if plan.tool in ("create_item", "update_item", "checkin_habit"):
+                _, _, canonical = await validate_item(
+                    db, plan.tool, plan.collection, plan.data_json, plan.target_id, plan.text
+                )
+                if plan.tool == "checkin_habit":
+                    previous = (s.get("target_snapshot") or {}).get("days", [])
+                    data = {
+                        "checked in dates": [
+                            day for day in canonical["days"] if day not in previous
+                        ]
+                    }
+                else:
+                    requested = json.loads(plan.data_json or "{}")
+                    data = {key: canonical[key] for key in requested}
+            summary, details = approval_copy(plan, s.get("target_snapshot"), data)
             return {
-                "approval": ApprovalSummary(id=approval.id, summary=summary),
-                "response": f"Please approve this change: {summary}",
+                "approval": ApprovalSummary(id=approval.id, summary=summary, details=details),
+                "response": "Review this change before I save it.",
                 "actions": [],
             }
 

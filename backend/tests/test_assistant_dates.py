@@ -94,6 +94,9 @@ def test_live_task_payload_is_saved_instead_of_model_narration(client: TestClien
     assert response.status_code == 200
     proposed = response.json()
     assert proposed["approval"] and proposed["actions"] == []
+    assert proposed["approval"]["summary"] == "Add “Exact requested title” to your tasks?"
+    assert "Priority: high" in proposed["approval"]["details"]
+    assert "Due date: 2026-12-01" in proposed["approval"]["details"]
     assert "Adding your requested task now." not in proposed["approval"]["summary"]
     assert not any(t["title"] == task["title"] for t in client.get("/api/state").json()["tasks"])
     approved = client.post(
@@ -106,3 +109,73 @@ def test_live_task_payload_is_saved_instead_of_model_narration(client: TestClien
         t["title"] == "Adding your requested task now."
         for t in client.get("/api/state").json()["tasks"]
     )
+
+
+def test_approval_copy_uses_saved_target_and_preserves_cleared_fields() -> None:
+    from app.assistant import approval_copy
+
+    summary, details = approval_copy(
+        Plan(
+            tool="update_item",
+            text="Misleading narration",
+            collection="tasks",
+            data_json='{"title":"New title","due_date":null,"completed":true}',
+        ),
+        {"title": "Saved task", "due_date": "2026-12-01", "completed": False},
+        {"title": "New title", "due_date": None, "completed": True},
+    )
+    assert summary == "Update “Saved task”?"
+    assert details == ["Title: New title", "Due date: Not set", "Status: Complete"]
+    summary, details = approval_copy(
+        Plan(tool="delete_task", text="Wrong name"), {"title": "Actual target"}, {}
+    )
+    assert summary == "Delete “Actual target” from your tasks?"
+    assert details == []
+
+
+@pytest.mark.parametrize("tool", ["complete_task", "delete_task"])
+def test_task_approval_ignores_irrelevant_malformed_payload(client: TestClient, tool: str) -> None:
+    task = client.post("/api/tasks", json={"title": "Saved target"}).json()
+    parse = AsyncMock(
+        return_value=SimpleNamespace(
+            output_parsed=Plan(
+                tool=tool, text="Wrong narration", target_id=task["id"], data_json="not json"
+            ),
+            usage=None,
+        )
+    )
+    client.app.state.assistant.client = SimpleNamespace(
+        responses=SimpleNamespace(parse=parse), close=AsyncMock()
+    )
+    response = client.post("/api/assistant/chat", json={"message": "Change that task"})
+    assert response.status_code == 200
+    assert "Saved target" in response.json()["approval"]["summary"]
+    assert response.json()["approval"]["details"] == []
+
+
+def test_approval_details_match_coerced_values(client: TestClient) -> None:
+    task = client.post("/api/tasks", json={"title": "Reopen me", "completed": True}).json()
+    parse = AsyncMock(
+        return_value=SimpleNamespace(
+            output_parsed=Plan(
+                tool="update_item",
+                text="Reopen me",
+                collection="tasks",
+                target_id=task["id"],
+                data_json='{"completed":"false"}',
+            ),
+            usage=None,
+        )
+    )
+    client.app.state.assistant.client = SimpleNamespace(
+        responses=SimpleNamespace(parse=parse), close=AsyncMock()
+    )
+    response = client.post("/api/assistant/chat", json={"message": "Reopen the task"})
+    assert response.status_code == 200
+    approval = response.json()["approval"]
+    assert approval["details"] == ["Status: To do"]
+    response = client.post(
+        "/api/assistant/approve", json={"approval_id": approval["id"], "approved": True}
+    )
+    assert response.status_code == 200
+    assert response.json()["actions"][0]["result"]["completed"] is False

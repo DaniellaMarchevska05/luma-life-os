@@ -123,13 +123,13 @@ export interface ChatResponse {
   message: string;
   conversation_id: string;
   actions: unknown[];
-  approval?: { id: string; summary: string };
+  approval?: { id: string; summary: string; details?: string[] };
   mode: "demo" | "live";
 }
 export interface Message {
   id: string;
   role: "user" | "assistant";
   text: string;
-  approval?: { id: string; summary: string };
+  approval?: { id: string; summary: string; details?: string[] };
   mode?: string;
 }

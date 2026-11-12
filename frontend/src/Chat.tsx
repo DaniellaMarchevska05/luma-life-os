@@ -271,8 +271,11 @@ export default function Chat({
             <p>{message.text}</p>
             {message.approval && (
               <div className="approval">
-                <span className="eyebrow">Your approval needed</span>
+                <span className="eyebrow">Confirm change</span>
                 <h3>{message.approval.summary}</h3>
+                {message.approval.details?.map((detail, index) => (
+                  <p key={index}>{detail}</p>
+                ))}
                 <p>Luma will only make this change with your permission.</p>
                 <div>
                   <button

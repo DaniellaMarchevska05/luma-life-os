@@ -97,3 +97,46 @@ test("navigation opens the next view at its top while keeping focus on the conte
   await expect(page.locator("#main-content")).toBeFocused();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 });
+
+test("assistant approval describes a task without exposing its serialized payload", async ({
+  page,
+}) => {
+  await page.route("**/api/assistant/chat", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        message: "Review this change before I save it.",
+        conversation_id: "readable-approval",
+        mode: "live",
+        actions: [],
+        approval: {
+          id: "pending-task",
+          summary: "Add “Go swimming” to your tasks?",
+          details: ["Priority: medium", "Category: Personal"],
+        },
+      },
+    }),
+  );
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Open Luma assistant", exact: true })
+    .click();
+  await page
+    .getByRole("textbox", { name: "Message Luma" })
+    .fill("Add Go swimming");
+  await page.getByRole("textbox", { name: "Message Luma" }).press("Enter");
+  const card = page.locator(".approval");
+  await expect(card.getByRole("heading")).toHaveText(
+    "Add “Go swimming” to your tasks?",
+  );
+  await expect(card).toContainText("Priority: medium");
+  await expect(card).toContainText("Category: Personal");
+  await expect(card).not.toContainText("create_item");
+  await expect(card).not.toContainText("{");
+  await expect(
+    card.getByRole("button", { name: "Approve", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    card.getByRole("button", { name: "Decline", exact: true }),
+  ).toBeEnabled();
+});
