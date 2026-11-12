@@ -1,0 +1,393 @@
+import asyncio
+import hashlib
+import hmac
+import json
+import secrets
+import time
+from collections.abc import Callable, Coroutine
+from typing import Any
+
+import httpx
+from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+from openai import OpenAIError
+from pydantic import ValidationError
+from sqlalchemy import delete
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db import (
+    Conversation,
+    Document,
+    Operation,
+    Record,
+    SessionToken,
+    index_record,
+    is_sqlite_busy,
+    now,
+    state,
+    uid,
+)
+from app.integrations import shopping
+from app.models import (
+    COLLECTIONS,
+    ApproveRequest,
+    ChatRequest,
+    ChatResponse,
+    Checkin,
+    Login,
+    Profile,
+    ShoppingRecommendation,
+)
+
+
+async def authenticated(db: AsyncSession, token: str | None, demo: bool) -> bool:
+    if demo:
+        return True
+    if not token:
+        return False
+    session = await db.get(SessionToken, hashlib.sha256(token.encode()).hexdigest())
+    return session is not None and session.expires_at > time.time()
+
+
+class TransactionRoute(APIRoute):
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handler = super().get_route_handler()
+
+        async def wrapped(request: Request) -> Response:
+            settings = request.app.state.settings
+            database = request.app.state.database
+            mutating = request.method in ("POST", "PATCH", "DELETE", "PUT")
+            origin = request.headers.get("origin")
+            if mutating and origin and origin not in settings.origins:
+                raise HTTPException(403, "Origin not allowed")
+            if mutating and request.headers.get("sec-fetch-site") == "cross-site":
+                raise HTTPException(403, "Cross-site mutation rejected")
+            body = await request.body()
+            if len(body) > 100_000:
+                raise HTTPException(413, "Request body too large")
+            async with database.sessions() as db:
+                request.state.db = db
+                if mutating:
+                    try:
+                        await database.lock(db)
+                    except OperationalError as exc:
+                        if not is_sqlite_busy(exc):
+                            raise
+                        await db.rollback()
+                        raise HTTPException(
+                            503,
+                            "Luma is finishing another request. No changes were saved; please retry shortly.",
+                            headers={"Retry-After": "1"},
+                        ) from None
+                public = request.url.path in (
+                    "/api/health",
+                    "/api/auth/status",
+                    "/api/auth/login",
+                    "/api/auth/logout",
+                )
+                if not public and not await authenticated(
+                    db, request.cookies.get("luma_session"), settings.demo_mode
+                ):
+                    raise HTTPException(401, "Authentication required")
+                key = request.headers.get("idempotency-key") if mutating and not public else None
+                fingerprint = hashlib.sha256(
+                    request.method.encode() + request.url.path.encode() + body
+                ).hexdigest()
+                if key:
+                    if len(key) > 160:
+                        raise HTTPException(422, "Idempotency-Key too long")
+                    operation = await db.get(Operation, key)
+                    if operation:
+                        if operation.fingerprint != fingerprint:
+                            raise HTTPException(
+                                409, "Idempotency-Key already used for a different request"
+                            )
+                        return (
+                            Response(status_code=204)
+                            if operation.status == 204
+                            else JSONResponse(operation.response, status_code=operation.status)
+                        )
+                try:
+                    response = await handler(request)
+                    if response.status_code < 400:
+                        if key:
+                            db.add(
+                                Operation(
+                                    key=key,
+                                    fingerprint=fingerprint,
+                                    response=json.loads(bytes(response.body))
+                                    if response.body
+                                    else {},
+                                    status=response.status_code,
+                                )
+                            )
+                        if mutating:
+                            await db.commit()
+                    else:
+                        await db.rollback()
+                    return response
+                except ValidationError as exc:
+                    await db.rollback()
+                    raise HTTPException(
+                        422,
+                        [
+                            {"loc": e["loc"], "msg": e["msg"], "type": e["type"]}
+                            for e in exc.errors()
+                        ],
+                    ) from None
+                except (httpx.HTTPError, OpenAIError, TimeoutError):
+                    await db.rollback()
+                    raise HTTPException(
+                        502, "Provider unavailable; no local changes were saved"
+                    ) from None
+
+        return wrapped
+
+
+router = APIRouter(prefix="/api", route_class=TransactionRoute)
+
+
+@router.get("/health")
+async def health(request: Request) -> dict[str, str]:
+    from sqlalchemy import text
+
+    await request.state.db.execute(text("SELECT 1"))
+    return {"status": "ok", "service": "luma-backend"}
+
+
+@router.get("/auth/status")
+async def auth_status(request: Request) -> dict[str, bool]:
+    demo = request.app.state.settings.demo_mode
+    return {
+        "authenticated": await authenticated(
+            request.state.db, request.cookies.get("luma_session"), demo
+        ),
+        "demo_mode": demo,
+    }
+
+
+@router.post("/auth/login")
+async def login(payload: Login, request: Request, response: Response) -> dict[str, bool]:
+    s = request.app.state.settings
+    # Durable global single-owner rate limit. Failed login attempts must be committed.
+    db = request.state.db
+    limiter = await db.get(Record, "login-limiter")
+    current = time.time()
+    attempts = [t for t in limiter.data["attempts"] if t > current - 300] if limiter else []
+    if len(attempts) >= 10:
+        raise HTTPException(429, "Too many login attempts; retry in five minutes")
+    valid = bool(s.owner_password) and hmac.compare_digest(
+        hashlib.sha256(payload.password.encode()).digest(),
+        hashlib.sha256(s.owner_password.encode()).digest(),
+    )
+    if not valid:
+        attempts.append(current)
+        if limiter:
+            limiter.data = {"attempts": attempts}
+        else:
+            db.add(Record(id="login-limiter", collection="internal", data={"attempts": attempts}))
+        await db.commit()
+        raise HTTPException(401, "Invalid credentials")
+    if limiter:
+        limiter.data = {"attempts": []}
+    old_token = request.cookies.get("luma_session")
+    if old_token:
+        await db.execute(
+            delete(SessionToken).where(
+                SessionToken.digest == hashlib.sha256(old_token.encode()).hexdigest()
+            )
+        )
+    await db.execute(delete(SessionToken).where(SessionToken.expires_at < current))
+    token = secrets.token_urlsafe(48)
+    db.add(
+        SessionToken(
+            digest=hashlib.sha256(token.encode()).hexdigest(),
+            expires_at=current + s.session_ttl_seconds,
+        )
+    )
+    response.set_cookie(
+        "luma_session",
+        token,
+        httponly=True,
+        secure=s.production,
+        samesite="strict",
+        max_age=s.session_ttl_seconds,
+        path="/api",
+    )
+    return {"authenticated": True, "demo_mode": s.demo_mode}
+
+
+@router.post("/auth/logout")
+async def logout(request: Request, response: Response) -> dict[str, bool]:
+    token = request.cookies.get("luma_session")
+    if token:
+        await request.state.db.execute(
+            delete(SessionToken).where(
+                SessionToken.digest == hashlib.sha256(token.encode()).hexdigest()
+            )
+        )
+    response.delete_cookie(
+        "luma_session",
+        path="/api",
+        secure=request.app.state.settings.production,
+        httponly=True,
+        samesite="strict",
+    )
+    return {"authenticated": False}
+
+
+@router.get("/state")
+async def get_state(request: Request) -> dict[str, Any]:
+    return await state(request.state.db)
+
+
+@router.patch("/profile")
+async def patch_profile(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+    row = await request.state.db.get(Record, "profile")
+    assert row is not None
+    row.data = Profile.model_validate({**row.data, **payload}).model_dump(mode="json")
+    return dict(row.data)
+
+
+@router.get("/weather")
+async def weather(request: Request) -> dict[str, Any]:
+    row = await request.state.db.get(Record, "profile")
+    result: dict[str, Any] = await request.app.state.providers.weather(
+        row.data["city"] if row else "Prague"
+    )
+    return result
+
+
+@router.get("/integrations")
+async def integrations(request: Request) -> list[dict[str, str]]:
+    result: list[dict[str, str]] = request.app.state.providers.statuses()
+    return result
+
+
+@router.post("/integrations/{provider}/sync")
+async def sync(provider: str, request: Request) -> dict[str, Any]:
+    providers = request.app.state.providers
+    if provider not in ("google", "notion"):
+        raise HTTPException(404, "Unknown integration")
+    async with asyncio.timeout(60):
+        result: dict[str, Any] = await (
+            providers.sync_google(request.state.db)
+            if provider == "google"
+            else providers.sync_notion(request.state.db)
+        )
+    return result
+
+
+@router.get("/shopping/recommendations", response_model=list[ShoppingRecommendation])
+async def recommendations(request: Request, wish_id: str | None = None) -> list[dict[str, Any]]:
+    if wish_id is not None:
+        await get_record(request.state.db, "wishlist", wish_id)
+    return await shopping(request.state.db, wish_id)
+
+
+@router.get("/assistant/status")
+async def assistant_status(request: Request) -> dict[str, Any]:
+    assistant = request.app.state.assistant
+    return {
+        "mode": assistant.mode,
+        "model": assistant.settings.openai_model if assistant.client else "deterministic-v1",
+        "capabilities": [
+            "summary",
+            "search",
+            "add_task",
+            "complete_task",
+            "delete_task_with_approval",
+            "create_item",
+            "update_item",
+            "checkin_habit",
+        ],
+        "voice_configured": bool(assistant.client),
+        "retrieval": "local_hashed_embeddings_pgvector"
+        if request.app.state.database.engine.dialect.name == "postgresql"
+        else "local_hashed_embeddings",
+        "cost_tracking": "configured_rates"
+        if assistant.settings.openai_input_cost_per_million is not None
+        else "tokens_only",
+    }
+
+
+@router.post("/assistant/chat", response_model=ChatResponse)
+async def chat(payload: ChatRequest, request: Request) -> ChatResponse:
+    result: ChatResponse = await request.app.state.assistant.chat(
+        request.state.db, payload.message, payload.conversation_id
+    )
+    return result
+
+
+@router.post("/assistant/approve", response_model=ChatResponse)
+async def approve(payload: ApproveRequest, request: Request) -> ChatResponse:
+    result: ChatResponse = await request.app.state.assistant.approve(
+        request.state.db, payload.approval_id, payload.approved
+    )
+    return result
+
+
+@router.get("/assistant/conversations/{conversation_id}")
+async def conversation(conversation_id: str, request: Request) -> dict[str, Any]:
+    row = await request.state.db.get(Conversation, conversation_id)
+    if row is None:
+        raise HTTPException(404, "Conversation not found")
+    return {"id": row.id, "messages": row.messages}
+
+
+@router.post("/habits/{item_id}/checkin")
+async def checkin(item_id: str, payload: Checkin, request: Request) -> dict[str, Any]:
+    row = await get_record(request.state.db, "habits", item_id)
+    days = set(row.data["days"])
+    day = payload.date.isoformat()
+    days.symmetric_difference_update({day})
+    row.data = {**row.data, "days": sorted(days)}
+    row.updated_at = now()
+    await index_record(request.state.db, row)
+    return {"id": row.id, **row.data}
+
+
+async def get_record(db: AsyncSession, collection: str, item_id: str) -> Record:
+    if collection not in COLLECTIONS:
+        raise HTTPException(404, "Unknown collection")
+    row = await db.get(Record, item_id)
+    if row is None or row.collection != collection:
+        raise HTTPException(404, "Item not found")
+    return row
+
+
+@router.post("/{collection}", status_code=201)
+async def create(collection: str, payload: dict[str, Any], request: Request) -> dict[str, Any]:
+    if collection not in COLLECTIONS:
+        raise HTTPException(404, "Unknown collection")
+    row = Record(
+        id=uid(),
+        collection=collection,
+        data=COLLECTIONS[collection].model_validate(payload).model_dump(mode="json"),
+    )
+    request.state.db.add(row)
+    await index_record(request.state.db, row)
+    return {"id": row.id, **row.data}
+
+
+@router.patch("/{collection}/{item_id}")
+async def patch(
+    collection: str, item_id: str, payload: dict[str, Any], request: Request
+) -> dict[str, Any]:
+    row = await get_record(request.state.db, collection, item_id)
+    row.data = (
+        COLLECTIONS[collection].model_validate({**row.data, **payload}).model_dump(mode="json")
+    )
+    row.updated_at = now()
+    await index_record(request.state.db, row)
+    return {"id": row.id, **row.data}
+
+
+@router.delete("/{collection}/{item_id}", status_code=204)
+async def remove(collection: str, item_id: str, request: Request) -> Response:
+    row = await get_record(request.state.db, collection, item_id)
+    await request.state.db.delete(row)
+    await request.state.db.execute(delete(Document).where(Document.id == row.id))
+    return Response(status_code=204)

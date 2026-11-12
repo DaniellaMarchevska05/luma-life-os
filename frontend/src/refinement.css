@@ -1,0 +1,226 @@
+/* First blush, preserved. A proportional pass over the original 78bc760 UI. */
+
+/* The hero, date, prompt and cards share a 24px inner edge. */
+.editorial-hero {
+  padding: 24px 24px 16px;
+}
+
+.editorial-copy {
+  padding-left: 0;
+}
+
+.editorial-art img {
+  height: 260px;
+  transform: translateX(-28px) rotate(8deg);
+}
+
+.editorial-weather {
+  margin-top: 12px;
+}
+
+.daily-ribbon {
+  min-height: 56px;
+  margin-bottom: 16px;
+}
+
+.daily-date {
+  padding-inline: 24px;
+}
+
+.day-banner.intention-banner {
+  padding-inline: 24px;
+  margin-bottom: 20px;
+}
+
+/* The plan retains its roomy two-column share, with closer related rows. */
+.today-card > .section-heading,
+.focus-panel.compact > .section-heading {
+  margin-bottom: 16px;
+}
+
+.focus-panel.compact > .section-heading h2 {
+  font-size: 26px;
+  line-height: 1.05;
+}
+
+.today-card .week-strip {
+  margin-bottom: 12px;
+}
+
+.today-card .week-strip button {
+  padding-block: 6px;
+  gap: 6px;
+}
+
+.today-card .schedule-event {
+  padding-block: 10px;
+}
+
+.today-card .task-section-label {
+  margin-top: 16px;
+}
+
+.today-card .task-row {
+  padding-block: 6px;
+}
+
+/* Keep the timer and its action together; the ticket footer sits at the edge. */
+.focus-panel.compact > .section-heading {
+  margin-bottom: 0;
+}
+
+.focus-panel.compact .focus-ring {
+  width: 216px;
+  height: 216px;
+  margin: auto auto 20px;
+  flex-shrink: 0;
+}
+
+.focus-panel.compact .focus-controls {
+  margin-top: 0;
+  margin-bottom: auto;
+}
+
+.focus-panel.compact .focus-foot {
+  margin-top: 0;
+}
+
+/* A shared heading band keeps the lower cards on the same horizontal rule. */
+.reading-card > .section-heading,
+.habits-card > .section-heading,
+.body-card > .section-heading {
+  min-height: 0;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+
+.reading-card > .section-heading h2,
+.habits-card > .section-heading h2,
+.body-card > .section-heading h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 22px;
+  line-height: 24px;
+}
+
+.reading-card > .section-heading .text-button,
+.habits-card > .section-heading .text-button,
+.body-card > .section-heading .text-button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.habits-card > p {
+  margin-top: 0;
+  margin-bottom: 20px;
+}
+
+/* The same assistant entry has a place in the page instead of covering it. */
+.page-footer {
+  align-items: center;
+  gap: 24px;
+}
+
+.page-footer > span:first-child {
+  margin-right: auto;
+}
+
+.page-footer .floating-assistant {
+  position: static;
+  flex-shrink: 0;
+  z-index: auto;
+}
+
+@media (min-width: 1600px) {
+  .editorial-art img {
+    height: 290px;
+  }
+}
+
+@media (max-width: 1199px) {
+  .reading-card > .section-heading,
+  .habits-card > .section-heading,
+  .body-card > .section-heading {
+    min-height: 0;
+  }
+
+  .habits-card .habit-summary {
+    padding-top: 0;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 899px) {
+  .editorial-hero {
+    padding: 24px 20px 20px;
+  }
+
+  .editorial-art img {
+    height: 200px;
+    transform: rotate(8deg);
+  }
+
+  .daily-date {
+    padding-inline: 20px;
+  }
+}
+
+@media (max-width: 899px) {
+  .page-footer > span:nth-child(2) {
+    display: none;
+  }
+
+  .focus-panel.compact .focus-ring {
+    width: 200px;
+    height: 200px;
+    margin: 24px auto 20px;
+  }
+
+  .focus-panel.compact .focus-controls {
+    margin-bottom: 0;
+  }
+
+  .focus-panel.compact .focus-foot {
+    margin-top: 24px;
+  }
+}
+
+@media (max-width: 639px) {
+  .editorial-hero {
+    padding: 24px 16px 20px;
+  }
+
+  .editorial-art img {
+    height: 200px;
+    transform: rotate(8deg) translateX(3px);
+  }
+
+  .daily-date {
+    padding-inline: 16px;
+  }
+
+  .day-banner.intention-banner {
+    padding-inline: 12px;
+  }
+
+  .today-card > .section-heading h2,
+  .focus-panel.compact > .section-heading h2 {
+    font-size: 24px;
+  }
+
+  .today-card .week-strip button {
+    gap: 4px;
+  }
+
+  .reading-card > .section-heading,
+  .habits-card > .section-heading,
+  .body-card > .section-heading {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 374px) {
+  .editorial-art img {
+    height: 180px;
+  }
+}

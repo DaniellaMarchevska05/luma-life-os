@@ -1,0 +1,390 @@
+/* Screen-height and content proportions for the first pink workspace. */
+
+/* Working content has a readable scale within the established card system. */
+.schedule-event strong,
+.task-title > span,
+.small-book .book-detail h3,
+.dashboard-habits > button,
+.session-row strong,
+.integration-row strong {
+  font-size: 13px;
+}
+
+.schedule-event small,
+.task-title > small,
+.book-detail p,
+.book-detail > span,
+.habits-card > p,
+.habit-summary p,
+.habit-summary p strong,
+.session-row small {
+  font-size: 12px;
+}
+
+.habit-summary {
+  margin-top: 24px;
+  padding-top: 0;
+}
+
+.workout-goal-card .workout-goal-button {
+  font-size: 13px;
+  min-height: 40px;
+  margin-top: 20px;
+}
+
+.reading-card > .section-heading,
+.habits-card > .section-heading,
+.body-card > .section-heading {
+  min-height: 0;
+  gap: 8px;
+}
+
+/* A shorter welcome leaves the day visible without changing its identity. */
+@media (min-width: 900px) {
+  .editorial-hero {
+    min-height: 244px;
+    padding: 18px 24px 14px;
+  }
+
+  .editorial-copy .eyebrow {
+    margin-bottom: 10px;
+  }
+
+  .hero-title-line {
+    font-size: 60px;
+    line-height: 0.9;
+  }
+
+  .hero-title-script {
+    font-size: 76px;
+    line-height: 0.98;
+    padding-left: 32px;
+  }
+
+  .editorial-art img {
+    width: 230px;
+    max-width: 100%;
+    height: 210px;
+  }
+
+  .editorial-weather {
+    margin-top: 8px;
+  }
+
+  .daily-ribbon {
+    min-height: 48px;
+    margin-bottom: 12px;
+  }
+
+  .daily-date {
+    padding-block: 8px;
+  }
+
+  .day-banner.intention-banner {
+    padding-block: 6px;
+    margin-bottom: 16px;
+  }
+
+  .day-banner strong {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .day-banner > div > span {
+    font-size: 12px;
+    line-height: 18px;
+    margin-top: 2px;
+  }
+
+  .day-banner > button {
+    min-height: 36px;
+    font-size: 12px;
+  }
+
+  .focus-panel.compact .focus-mode {
+    margin: 8px auto 0;
+    padding: 2px;
+  }
+
+  .today-card > .section-heading,
+  .focus-panel.compact > .section-heading {
+    padding-bottom: 8px;
+  }
+
+  .focus-panel.compact .focus-mode button {
+    min-height: 28px;
+    padding-block: 4px;
+  }
+
+  .focus-panel.compact .focus-ring {
+    width: 176px;
+    height: 176px;
+    margin: 4px auto 8px;
+  }
+
+  .focus-panel.compact .focus-settings {
+    margin-top: 16px;
+  }
+
+  .content-view:not(.content-view--overview) > .page-heading {
+    margin: 4px 0 20px;
+    padding-bottom: 12px;
+  }
+
+  .page-heading .eyebrow {
+    margin-bottom: 8px;
+  }
+
+  .page-heading h1 {
+    font-size: 44px;
+    line-height: 1.05;
+  }
+
+  .page-heading p {
+    margin-top: 8px;
+    font-size: 13px;
+  }
+}
+
+/* Dedicated focus keeps its settings close; history uses its natural height. */
+.focus-page {
+  align-items: start;
+}
+
+.focus-page .focus-panel > .section-heading {
+  margin-bottom: 12px;
+}
+
+.focus-page .focus-mode {
+  padding: 2px;
+}
+
+.focus-page .focus-ring {
+  width: 220px;
+  height: 220px;
+  margin: 12px auto;
+}
+
+.focus-page .focus-ring::before,
+.focus-page .focus-ring::after {
+  background: transparent;
+}
+
+.focus-page .focus-settings {
+  margin-top: 12px;
+}
+
+.focus-controls .button {
+  font-size: 12px;
+}
+
+.focus-page .focus-foot {
+  margin-block: 16px 0;
+}
+
+.focus-page .extension-card {
+  margin-top: 16px;
+  padding: 12px 0 0;
+}
+
+.focus-history {
+  align-self: start;
+}
+
+/* Reading goals and check-ins support the shelf; covers keep book proportions. */
+.content-view--books .reading-banner {
+  min-height: 80px;
+  padding: 12px 24px;
+  margin-bottom: 24px;
+}
+
+.reading-banner h2 {
+  font-size: 24px;
+}
+
+.reading-banner strong {
+  margin-bottom: 8px;
+}
+
+.content-view--books .reading-ritual-card {
+  padding: 16px 20px;
+  margin-bottom: 24px;
+}
+
+.reading-ritual-card .section-heading {
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+}
+
+.reading-ritual-card h2 {
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.reading-ritual-card > p {
+  margin-bottom: 8px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.reading-ritual-card .week-strip {
+  margin-bottom: 0;
+}
+
+.reading-ritual-card .week-strip button {
+  padding-block: 6px;
+  gap: 4px;
+}
+
+.content-view--books .books-grid {
+  grid-template-columns: repeat(auto-fill, minmax(180px, 190px));
+  gap: 24px;
+}
+
+.content-view--books .books-grid .book-cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 0.72;
+  padding: 20px 16px;
+}
+
+.content-view--books .books-grid .book-cover > strong {
+  font-size: 26px;
+  line-height: 1;
+  margin-top: 16px;
+}
+
+.content-view--books .books-grid .book-art svg {
+  width: 40px;
+  height: 40px;
+}
+
+.book-section {
+  margin-bottom: 28px;
+}
+
+.book-section .empty {
+  min-height: 104px;
+  padding: 16px;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 16px;
+  text-align: left;
+}
+
+.book-section .empty p {
+  max-width: none;
+  font-size: 13px;
+}
+
+/* Use the width of wishlist rows to keep an item's controls near its copy. */
+.wish-main {
+  padding: 16px;
+  gap: 20px;
+}
+
+.wish-copy {
+  display: grid;
+  grid-template-columns: minmax(220px, 400px) auto;
+  column-gap: 24px;
+  justify-content: start;
+}
+
+.wish-copy > .small-label,
+.wish-copy > h3,
+.wish-query,
+.wish-bookmark {
+  grid-column: 1;
+}
+
+.wish-copy h3 {
+  margin: 4px 0;
+  font-size: 26px;
+}
+
+.wish-query {
+  font-size: 13px;
+  line-height: 20px;
+  margin-bottom: 0;
+}
+
+.wish-footer {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+  justify-content: flex-start;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.wish-bookmark {
+  margin-top: 8px;
+}
+
+.wish-finds > summary {
+  padding: 12px 16px;
+}
+
+.wish-finds-content {
+  padding: 0 16px 16px;
+}
+
+/* Sparse secondary panels keep only the space their content needs. */
+.agenda {
+  min-height: 0;
+}
+
+.agenda-event {
+  padding-block: 16px;
+}
+
+.profile-detail {
+  padding-block: 16px;
+}
+
+.profile-detail + dl,
+.profile-card dl {
+  margin-top: 12px;
+}
+
+.integration-row {
+  margin-block: 24px;
+}
+
+@media (max-width: 899px) {
+  .wish-copy {
+    display: block;
+  }
+
+  .wish-query {
+    margin-bottom: 8px;
+  }
+}
+
+@media (max-width: 639px) {
+  .content-view--books .reading-banner {
+    padding: 16px;
+  }
+
+  .content-view--books .reading-ritual-card {
+    padding: 16px;
+  }
+
+  .content-view--books .books-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .content-view--books .books-grid .book-cover {
+    padding: 16px 12px;
+  }
+
+  .content-view--books .books-grid .book-cover > strong {
+    font-size: clamp(18px, 5.6vw, 24px);
+  }
+
+  .book-section .empty {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "luma-life-os",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/dev.mjs --preview",
+    "dev": "node scripts/dev.mjs",
+    "build": "npm --prefix frontend run build",
+    "test:e2e": "playwright test",
+    "test:extension": "node --test extension/*.test.mjs",
+    "test": "npm run test:extension && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^24.10.0",
+    "prettier": "^3.10.0"
+  }
+}

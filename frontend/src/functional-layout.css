@@ -1,0 +1,125 @@
+/* First pink composition with the current behavior controls. */
+
+/* Feature controls inherit the original paper insets and breathing room. */
+.board-section {
+  padding: 24px;
+}
+
+.focus-panel.compact .focus-mode {
+  margin: 12px auto 8px;
+}
+
+.focus-panel.compact .focus-mode button {
+  min-height: 32px;
+  padding: 6px 12px;
+}
+
+.focus-panel.compact .focus-ring {
+  width: 200px;
+  height: 200px;
+}
+
+.focus-panel.compact .focus-settings {
+  margin-top: 20px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 899px) {
+  .focus-panel.compact .focus-mode {
+    margin-bottom: 0;
+  }
+
+  .focus-panel.compact .focus-foot {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 639px) {
+  .board-section {
+    padding: 20px;
+  }
+}
+
+/* Keep the current short-viewport conversation/composer behavior. */
+.chat-panel > header,
+.chat-input,
+.chat-disclaimer,
+.realtime-voice {
+  flex-shrink: 0;
+}
+
+@media (max-width: 639px) {
+  .chat-panel.full {
+    height: auto;
+    min-height: calc(100dvh - 220px);
+  }
+
+  .chat-panel.full .chat-messages {
+    flex: 1 0 200px;
+    min-height: 200px;
+    max-height: 50dvh;
+  }
+}
+
+@media (max-height: 560px) {
+  .chat-drawer .chat-panel {
+    overflow-y: auto;
+  }
+
+  .chat-drawer .chat-messages {
+    flex: 0 0 120px;
+    min-height: 120px;
+  }
+
+  .chat-drawer .chat-suggestions {
+    display: none;
+  }
+}
+
+@media (max-height: 600px) {
+  .chat-drawer .chat-panel > header {
+    padding: 12px;
+  }
+
+  .chat-drawer .chat-panel > header h2 {
+    font-size: 20px;
+  }
+
+  .chat-drawer .realtime-voice {
+    padding: 10px;
+  }
+
+  .chat-drawer .chat-panel:not(.full) .chat-messages {
+    min-height: 96px;
+  }
+}
+
+/* Current responsive chart geometry and readable HTML axis. */
+
+.measurement-plot {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 8px;
+  padding-right: 4px;
+}
+.chart-axis {
+  position: relative;
+  height: 160px;
+}
+.chart-axis span {
+  position: absolute;
+  left: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.measurement-plot > svg {
+  display: block;
+  width: 100%;
+  height: 160px;
+  overflow: visible;
+}
+.chart-gridline {
+  stroke: var(--line);
+  stroke-dasharray: 3 5;
+}

@@ -1,0 +1,102 @@
+name: Quality
+on:
+  push:
+    branches: ["feat/**", main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: luma_test
+          POSTGRES_USER: luma
+          POSTGRES_PASSWORD: ci-only-local-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U luma -d luma_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with: { version: "0.13.7", enable-cache: true }
+      - run: uv sync --directory backend --frozen
+      - run: uv run --directory backend ruff check app tests migrations
+      - run: uv run --directory backend ruff format --check app tests migrations
+      - run: uv run --directory backend mypy app
+      - name: Validate fresh PostgreSQL migration and schema
+        run: |
+          uv run --directory backend alembic upgrade head
+          uv run --directory backend alembic check
+        env:
+          DATABASE_URL: postgresql+asyncpg://luma:ci-only-local-password@localhost:5432/luma_test
+      - run: uv run --directory backend pytest -q
+        env:
+          TEST_DATABASE_URL: postgresql+asyncpg://luma:ci-only-local-password@localhost:5432/luma_test
+      - run: uv run --directory backend pip-audit
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          {
+            node-version: "24",
+            cache: npm,
+            cache-dependency-path: frontend/package-lock.json,
+          }
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run lint
+      - run: npm --prefix frontend run build
+      - run: npm --prefix frontend audit --audit-level=high
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24", cache: npm }
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with: { version: "0.13.7", enable-cache: true }
+      - run: npm ci && npm --prefix frontend ci && uv sync --directory backend --frozen
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:extension
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          { name: browser-evidence, path: "test-results/", retention-days: 7 }
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f infra/backend.Dockerfile -t luma-api .
+      - run: docker build -f infra/frontend.Dockerfile -t luma-web .
+      - name: Boot PostgreSQL-backed app and test readiness
+        run: |
+          cp .env.example .env
+          docker compose up -d --wait
+          curl --fail --retry 5 --retry-delay 3 http://localhost:8080/api/health
+          curl --fail http://localhost:8080/api/state
+          curl --fail http://localhost:8080/
+      - run: docker compose logs
+        if: failure()
+      - run: docker compose down -v
+        if: always()
+  secrets:
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
