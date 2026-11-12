@@ -1,5 +1,14 @@
 # Verification
 
+## Composition redesign — 12 November 2026
+
+- Rebuilt the layout system and structural section grouping without new application features or backend changes. See [measured browser evidence](COMPOSITION.md).
+- **25 Playwright tests passed**, then **6 targeted assistant/navigation/responsive tests passed** after moving the launcher out of the content overlay. ESLint, TypeScript/Vite build and whitespace checks passed.
+- Independent responsive audit: **60/60 view–viewport checks** with no document overflow/page errors; **21/21 editor checks** fit and expose actions. The nonmodal chat drawer still has pre-existing focus-transfer/Escape limitations, documented in COMPOSITION.md.
+- Independent visual critic reviewed 12 screen/viewport combinations and rated the result about 7.2/10; remaining mobile ordering and user-selected cover-color tradeoffs are documented. The responsive reviewer verified the final mobile composer fix, including 320×480.
+- Fresh overview, mobile, bookshelf, focus and expanded wishlist screenshots are in `docs/images`. Review used actual rendered pages after fonts/artwork loaded, with iterative fixes for grid containment, mobile heading span, reading metadata and assistant placement.
+- Independent functional review verified unchanged handlers and exact measured/rendered note geometry at 320/390/768/1440px. Backend remains unchanged; its prior 41-test PostgreSQL evidence is recorded below.
+
 ## Layout and workflow refinement — 11 November 2026
 
 - Backend: **41 tests passed including PostgreSQL/pgvector** in a temporary isolated database; no schema changes were required. New cases cover legacy JSON read compatibility, optional budgets, safe URLs, note widths/shapes, book text colors, weekly targets, item-specific recommendations and accurate image mapping.

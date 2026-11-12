@@ -22,7 +22,7 @@ These references guide composition and material choices. Their photographs, cele
 - **Typography:** Cormorant Garamond supplies editorial display type; Great Vibes supplies the short wordmark and welcome accent; Manrope keeps interface controls and longer text readable. All fonts are locally served under OFL licenses.
 - **Composition:** a contrasting serif/script welcome and original satin/chrome emblem, a daily date-and-progress strip, a slim assistant action, varied working panels, and layered paper notes. Strong ornament lives around content rather than behind controls.
 - **Materials:** original transparent chrome-heart/satin-bow/pearl artwork; fine double rules, ticket notches, perforation, shallow paper shadows and translucent note tape. Notes retain their selectable paper colors.
-- **Interaction:** brief press/hover feedback, visible rose focus outlines, reduced-motion support, keyboard note positioning, a shared scrollable/zoomable note canvas at every viewport and a compact mobile assistant launcher.
+- **Interaction:** brief press/hover feedback, visible rose focus outlines, reduced-motion support, keyboard note positioning, a shared scrollable/zoomable note canvas at every viewport and assistant entry points in the header and footer.
 - **Readability:** body data and progress labels use dark text; short script is decorative display only. Decorative artwork and pseudo-elements cannot intercept pointer input.
 
 Design calibration: visual variance 7/10, motion 2/10, information density 6/10, asset dependence 7/10, reference fidelity 9/10. These are design targets, not automated quality scores.
@@ -42,3 +42,13 @@ The welcome composition now groups the heart closely with the heading and separa
 Notes default to 180px and all saved notes remain on both board views. The board supports scrolling, zoom, fit, finding a note, pointer movement and keyboard movement. Rectangle, rounded, circle/capsule and ticket papers share safe formatting and exact measured geometry. The editor provides Bold/Italic/Code buttons and a live preview. Long circular notes grow into rounded capsules so text stays on paper.
 
 Focus and break durations are independently editable. Book-cover text and background colors preview in the same component used on the shelf. The overview shows completed workouts against an editable weekly target; body measurements remain in their dedicated view. Wishlist categories contain saved links and optional budgets; each wish opens its own relevant sample finds with explicitly fictional imagery. Other finds stay collapsed.
+
+## Composition redesign — 12 November 2026
+
+This pass preserves the established identity and workflows while replacing the accumulated stylesheet with one layout system. The reference comparison focuses on editorial grouping, the relationship between primary and supporting content, and content-sized surfaces.
+
+The overview uses independent columns: agenda, inline reading rows and notes form the main stack; focus, rituals and weekly movement form a narrower tinted rail. Unrelated sections no longer stretch each other into empty grid rows. A shorter editorial masthead, ruled date strip and unframed intention line bring working content closer to the top. The compact timer places its ring beside its primary action.
+
+The bookshelf separates current reading from the smaller saved/finished collection. The focus page pairs a horizontal timer/control composition with session history. Calendar, wellness and settings use open sections with restrained separators; wishlist entries form a compact index with an expanded photo-and-description row. On narrow screens these structures follow DOM reading order. The assistant launcher sits in the footer, with header access also available on mobile, so it cannot cover working controls. Full-page mobile conversations grow naturally around the composer.
+
+The lead owns CSS; Herdr frontend owns structural JSX only. Independent visual criticism and responsive browser testing run in separate panes without changing source or saved data. Browser screenshots—not CSS values alone—drive iteration. See [composition evidence](COMPOSITION.md) for measured changes and captured results.
