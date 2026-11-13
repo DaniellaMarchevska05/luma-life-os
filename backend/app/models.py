@@ -183,6 +183,8 @@ class Checkin(StrictModel):
 
 
 class Login(StrictModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
+    username: str = Field(default="", max_length=128)
     password: str = Field(min_length=1, max_length=1024)
 
 
