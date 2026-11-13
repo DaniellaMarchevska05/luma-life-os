@@ -119,3 +119,169 @@ test("failed token verification preserves retry and never claims connected", asy
     page.getByRole("button", { name: "Verify and connect Notion" }),
   ).toBeEnabled();
 });
+
+async function googleSetup(
+  page: import("@playwright/test").Page,
+  initialConfigured = false,
+  initialConnected = false,
+) {
+  const state = {
+    configured: initialConfigured,
+    connected: initialConnected,
+    authorized: 0,
+  };
+  await page.route("**/api/integrations", (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: "google",
+          name: "Google Calendar",
+          description: "Read-only calendar import.",
+          status: state.connected ? "connected" : "not_configured",
+        },
+      ],
+    }),
+  );
+  await page.route("**/api/integrations/setup", (route) =>
+    route.fulfill({
+      json: {
+        editable: true,
+        google_client_configured: state.configured,
+        google_redirect_uri:
+          "http://127.0.0.1:5173/api/integrations/google/callback",
+        google_calendar_id: "primary",
+        notion_database_id: "",
+      },
+    }),
+  );
+  await page.route("**/api/integrations/google/authorize", (route) => {
+    state.authorized++;
+    return route.fulfill({
+      json: {
+        url: "https://accounts.google.com/o/oauth2/v2/auth?client_id=fixture-client",
+      },
+    });
+  });
+  await page.route("https://accounts.google.com/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<h1>Google account chooser fixture</h1>",
+    }),
+  );
+  return state;
+}
+
+test("Google app setup is separate from connecting a personal calendar", async ({
+  page,
+}) => {
+  const state = await googleSetup(page);
+  await page.route("**/api/integrations/google/configure", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      client_id: "fixture.apps.googleusercontent.com",
+      client_secret: "fixture-google-secret",
+      calendar_id: "primary",
+    });
+    state.configured = true;
+    return route.fulfill({ json: { configured: true } });
+  });
+  await page.goto("/#settings");
+  await expect(
+    page.getByRole("button", { name: "Connect Google", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByText("App setup needed", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Google client secret")).not.toBeVisible();
+  await page.getByText("Developer setup", { exact: true }).click();
+  await page
+    .getByLabel("Google client ID")
+    .fill("fixture.apps.googleusercontent.com");
+  await page.getByLabel("Google client secret").fill("fixture-google-secret");
+  await page.getByRole("button", { name: "Save Google app setup" }).click();
+  await expect(
+    page.getByRole("button", { name: "Connect Google", exact: true }),
+  ).toBeEnabled();
+  await expect(page.getByText("Not connected", { exact: true })).toBeVisible();
+  expect(state.authorized).toBe(0);
+  await expect(page.getByLabel("Google client secret")).toHaveValue("");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Google app setup saved" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      JSON.stringify({ ...localStorage, ...sessionStorage }),
+    ),
+  ).not.toContain("fixture-google-secret");
+  await page
+    .getByRole("button", { name: "Connect Google", exact: true })
+    .click();
+  await expect(page).toHaveURL(/^https:\/\/accounts\.google\.com\//);
+  expect(state.authorized).toBe(1);
+});
+
+test("configured Google connects directly and rejects an unexpected authorization host", async ({
+  page,
+}) => {
+  await googleSetup(page, true);
+  await page.route("**/api/integrations/google/authorize", (route) =>
+    route.fulfill({ json: { url: "https://untrusted.example/login" } }),
+  );
+  await page.goto("/#settings");
+  await expect(page.getByLabel("Google client ID")).not.toBeVisible();
+  await page
+    .getByRole("button", { name: "Connect Google", exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Unexpected Google authorization address",
+  );
+  await expect(page).toHaveURL(/#settings$/);
+  await expect(
+    page.getByRole("button", { name: "Connect Google", exact: true }),
+  ).toBeEnabled();
+});
+
+test("connected Google keeps sync and disconnect without developer forms", async ({
+  page,
+}) => {
+  const state = await googleSetup(page, true, true);
+  await page.route("**/api/integrations/google/sync", (route) =>
+    route.fulfill({ json: { status: "connected", imported: 3 } }),
+  );
+  await page.route("**/api/integrations/google/connection", (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    state.connected = false;
+    return route.fulfill({ json: { connected: false } });
+  });
+  await page.goto("/#settings");
+  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await expect(page.locator(".connection-notice")).toContainText(
+    "3 calendar events synced.",
+  );
+  await page.getByRole("button", { name: "Manage", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Reconnect Google" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Google client secret")).not.toBeVisible();
+  await page.getByRole("button", { name: "Disconnect from Luma" }).click();
+  await expect(
+    page.getByRole("button", { name: "Connect Google", exact: true }),
+  ).toBeEnabled();
+  await expect(page.locator(".connection-notice")).toContainText(
+    "Imported records are kept",
+  );
+});
+
+test("cancelled Google connection explains retry without exposing developer instructions", async ({
+  page,
+}) => {
+  await googleSetup(page, true);
+  await page.goto("/?google=cancelled#settings");
+  await expect(page.getByRole("alert")).toContainText(
+    "Try again and allow read-only calendar access",
+  );
+  await expect(page.getByLabel("Google client ID")).not.toBeVisible();
+  await expect(page).toHaveURL(/\/#settings$/);
+  await expect(
+    page.getByRole("button", { name: "Connect Google", exact: true }),
+  ).toBeEnabled();
+});
