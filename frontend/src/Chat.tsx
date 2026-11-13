@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   ArrowUp,
   Microphone,
@@ -7,9 +13,11 @@ import {
   X,
   Check,
   Waveform,
+  SpeakerHigh,
 } from "@phosphor-icons/react";
 import { api, ApiError } from "./api";
 import RealtimeVoice from "./RealtimeVoice";
+import { useReplyAudio } from "./useReplyAudio";
 import {
   getChatSession,
   getChatEpoch,
@@ -57,6 +65,9 @@ export default function Chat({
   const [listening, setListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState("");
   const [mode, setMode] = useState("Checking connection");
+  const replyAudio = useReplyAudio();
+  const [liveVoice, setLiveVoice] = useState(false);
+  const liveVoiceRef = useRef(false);
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const inputRef = useRef(input);
   const wantsDictation = useRef(false);
@@ -65,7 +76,7 @@ export default function Chat({
     inputRef.current = value;
     setInput(value);
   }
-  function releaseDictation() {
+  const releaseDictation = useCallback(() => {
     wantsDictation.current = false;
     if (restartDictation.current !== null)
       clearTimeout(restartDictation.current);
@@ -78,12 +89,24 @@ export default function Chat({
       speech.onend = null;
       speech.abort();
     }
-  }
-  function cancelDictation() {
+  }, []);
+  const cancelDictation = useCallback(() => {
     releaseDictation();
     setListening(false);
     setVoiceNotice("");
-  }
+  }, [releaseDictation]);
+  const stopReplyAudio = replyAudio.stop;
+  const liveVoiceChanged = useCallback(
+    (active: boolean) => {
+      liveVoiceRef.current = active;
+      setLiveVoice(active);
+      if (active) {
+        cancelDictation();
+        stopReplyAudio();
+      }
+    },
+    [cancelDictation, stopReplyAudio],
+  );
   const end = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -102,27 +125,31 @@ export default function Chat({
       )
       .catch(() => setMode("Assistant unavailable"));
     return () => releaseDictation();
-  }, []);
+  }, [releaseDictation]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
   }, [messages, busy]);
-  function addResponse(response: ChatResponse) {
+  function addResponse(response: ChatResponse, narrate = true) {
     setConversation(response.conversation_id);
     setMode(response.mode === "live" ? "Live assistant" : "Demo assistant");
-    setMessages((m) => [
-      ...m,
-      {
-        id: crypto.randomUUID(),
-        role: "assistant",
-        text: response.message,
-        approval: response.approval,
-        mode: response.mode,
-      },
-    ]);
+    const message: Message = {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      text: response.message,
+      approval: response.approval,
+      mode: response.mode,
+    };
+    setMessages((m) => [...m, message]);
+    if (narrate && replyAudio.enabledRef.current && !liveVoiceRef.current) {
+      cancelDictation();
+      void replyAudio.play(message);
+    }
   }
   async function send(message = inputRef.current) {
     if (!message.trim() || busy) return;
     cancelDictation();
+    replyAudio.stop();
+    replyAudio.prepare();
     if (getChatSession().request?.body.message !== message)
       updateChatSession({
         request: {
@@ -173,6 +200,8 @@ export default function Chat({
     }
   }
   async function approve(id: string, approved: boolean) {
+    replyAudio.stop();
+    replyAudio.prepare();
     const epoch = getChatEpoch();
     setBusy(true);
     setError("");
@@ -215,7 +244,8 @@ export default function Chat({
       );
       return;
     }
-    if (busy) return;
+    if (busy || liveVoiceRef.current) return;
+    replyAudio.stop();
     const browser = window as SpeechWindow;
     const Recognition =
       browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
@@ -325,8 +355,9 @@ export default function Chat({
         )}
       </header>
       <RealtimeVoice
+        onActiveChange={liveVoiceChanged}
         onResult={(result) => {
-          addResponse(result);
+          addResponse(result, false);
           void onRefresh().catch(() =>
             setError(
               "Voice response received, but the workspace could not refresh.",
@@ -334,6 +365,24 @@ export default function Chat({
           );
         }}
       />
+      <div className="reply-audio-controls">
+        <button
+          type="button"
+          className="text-button"
+          aria-pressed={replyAudio.enabled}
+          disabled={liveVoice}
+          onClick={replyAudio.toggle}
+        >
+          <SpeakerHigh size={17} /> Read replies aloud{" "}
+          {replyAudio.enabled ? "· On" : "· Off"}
+        </button>
+        <span className="small muted">AI-generated voice</span>
+      </div>
+      {replyAudio.error && (
+        <p className="error" role="alert">
+          {replyAudio.error}
+        </p>
+      )}
       <div className="chat-messages" role="log" aria-label="Conversation">
         {messages.map((message) => (
           <div key={message.id} className={`message ${message.role}`}>
@@ -341,6 +390,36 @@ export default function Chat({
               {message.role === "assistant" ? "Luma" : "You"}
             </span>
             <p>{message.text}</p>
+            {message.role === "assistant" && (
+              <button
+                type="button"
+                className="text-button reply-listen"
+                disabled={liveVoice}
+                aria-label={
+                  replyAudio.activeId === message.id
+                    ? "Stop reading reply"
+                    : "Read Luma’s reply aloud"
+                }
+                onClick={() => {
+                  if (replyAudio.activeId === message.id) replyAudio.stop();
+                  else {
+                    cancelDictation();
+                    void replyAudio.play(message);
+                  }
+                }}
+              >
+                {replyAudio.activeId === message.id ? (
+                  <Stop size={14} />
+                ) : (
+                  <SpeakerHigh size={14} />
+                )}
+                {replyAudio.activeId === message.id
+                  ? replyAudio.preparing
+                    ? "Preparing… Stop"
+                    : "Stop"
+                  : "Listen"}
+              </button>
+            )}
             {message.approval && (
               <div className="approval">
                 <span className="eyebrow">Confirm change</span>
@@ -440,7 +519,7 @@ export default function Chat({
               listening ? "Stop dictation" : "Start browser voice dictation"
             }
             onClick={voice}
-            disabled={busy && !listening}
+            disabled={liveVoice || (busy && !listening)}
             aria-pressed={listening}
           >
             {listening ? <Stop weight="fill" /> : <Microphone size={20} />}
