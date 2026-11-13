@@ -27,7 +27,7 @@ Environment variables override `backend/.env` when launched with `uv --directory
 | `APP_ENV` | `development`, `test`, or `production`. `ENVIRONMENT` is a backward-compatible alias; `APP_ENV` wins when both are present. |
 | `DEMO_MODE` | `false`. Explicit `true` bypasses authentication for local demos. Never allowed in production. |
 | `DATABASE_URL` | `sqlite+aiosqlite:///./luma.db`. Production requires `postgresql+asyncpg://...`. |
-| `OWNER_PASSWORD` | Empty means login is unavailable. Production requires at least 16 characters. Use a unique random secret. |
+| `OWNER_PASSWORD` | Bootstrap password before personal account setup; ignored for login after an account exists. Production still requires a bootstrap secret of at least 16 characters. |
 | `ALLOWED_ORIGINS` | Comma-separated exact origins. Development defaults to localhost:5173, 127.0.0.1:5173, localhost:8000. Production requires HTTPS origins. |
 | `SESSION_TTL_SECONDS` | 86400. Opaque server-side session cookie; only SHA-256 token digests are persisted. |
 | `SEED_DEMO_DATA` | `true`. Realistic fictional Prague state is seeded once, never reseeded after deletion. Production always omits sample collections; initial profile defaults to Daniella/Prague and is editable. |
@@ -45,6 +45,16 @@ Environment variables override `backend/.env` when launched with `uv --directory
 | `LANGFUSE_HOST` | `https://cloud.langfuse.com`; configure your trusted deployment. |
 
 Production startup fails when authentication, database, or origin requirements are missing. Put production behind HTTPS; cookie is HttpOnly, Secure in production, SameSite=Lax. Origin and Fetch-Metadata checks protect writes; websocket handshakes require an allowed Origin and owner session. Password login has a durable ten-attempt/five-minute limit. Logout revokes the server-side session. Do not expose demo mode on a public interface. Settings provides Google OAuth setup with automatic token renewal and a verified Notion internal connection form.
+
+## Personal owner account
+
+The installation has one private owner workspace. `GET /api/auth/account` exposes registration status and demo mode; the username is returned only to an authenticated owner. `POST /api/auth/register` accepts `username`, `password`, and optionally `setup_password`. Registration requires a valid existing owner session or the configured bootstrap password, is disabled in demo mode, and is rejected once an account exists. All checks and creation share the database mutation lock, so simultaneous claims cannot create multiple owners. There is no unrestricted public registration or separate tenant isolation.
+
+Usernames are case-insensitive ASCII letters/digits/dot/underscore/hyphen, 3–32 characters. Chosen passwords are 15–128 characters and preserve whitespace. The server stores a unique 16-byte salt and scrypt hash (`N=2^17`, `r=8`, `p=1`, 32-byte derived key), computed off the event loop. The internal account record is excluded from workspace state, retrieval indexing, and generic collection CRUD. No schema migration is needed. Auth mutations bypass idempotency-response storage; validation errors omit input values.
+
+Once registered, `POST /api/auth/login` requires the chosen username and password; the environment bootstrap password is not a fallback. `POST /api/auth/password` requires the owner session, current password, and new password. Registration and password changes revoke all stored sessions and issue one new HttpOnly cookie. Existing Realtime connections are not forcibly closed immediately, but tool execution rechecks authentication. Login, registration authorization, and password confirmation share the durable ten-failed-attempts/five-minute limit. Cross-site/origin restrictions apply to every mutation.
+
+Setup preserves every existing profile, collection, conversation, and integration. No email verification/recovery service is configured; the UI asks the owner to save their chosen credentials. Losing the password requires maintenance with trusted server/database access; changing `OWNER_PASSWORD` does not bypass a registered account. Back up and protect the database, which now also holds the account hash.
 
 ## Persistence, API additions, migrations
 

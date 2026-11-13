@@ -1,8 +1,6 @@
 import asyncio
 import hashlib
-import hmac
 import json
-import secrets
 import time
 from collections.abc import Callable, Coroutine
 from typing import Any
@@ -18,6 +16,17 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import RedirectResponse
 
+from app.accounts import (
+    ACCOUNT_ID,
+    ChangePassword,
+    RegisterAccount,
+    attempt_limit,
+    failed_attempt,
+    hash_password,
+    issue_session,
+    verify_password,
+    verify_setup_password,
+)
 from app.connections import GoogleConfiguration, NotionConfiguration
 from app.db import (
     Conversation,
@@ -88,12 +97,18 @@ class TransactionRoute(APIRoute):
                     "/api/auth/status",
                     "/api/auth/login",
                     "/api/auth/logout",
+                    "/api/auth/account",
+                    "/api/auth/register",
                 )
                 if not public and not await authenticated(
                     db, request.cookies.get("luma_session"), settings.demo_mode
                 ):
                     raise HTTPException(401, "Authentication required")
-                key = request.headers.get("idempotency-key") if mutating and not public else None
+                key = (
+                    request.headers.get("idempotency-key")
+                    if mutating and not public and not request.url.path.startswith("/api/auth/")
+                    else None
+                )
                 fingerprint = hashlib.sha256(
                     request.method.encode() + request.url.path.encode() + body
                 ).hexdigest()
@@ -173,52 +188,78 @@ async def auth_status(request: Request) -> dict[str, bool]:
 @router.post("/auth/login")
 async def login(payload: Login, request: Request, response: Response) -> dict[str, bool]:
     s = request.app.state.settings
-    # Durable global single-owner rate limit. Failed login attempts must be committed.
     db = request.state.db
-    limiter = await db.get(Record, "login-limiter")
-    current = time.time()
-    attempts = [t for t in limiter.data["attempts"] if t > current - 300] if limiter else []
-    if len(attempts) >= 10:
-        raise HTTPException(429, "Too many login attempts; retry in five minutes")
-    valid = bool(s.owner_password) and hmac.compare_digest(
-        hashlib.sha256(payload.password.encode()).digest(),
-        hashlib.sha256(s.owner_password.encode()).digest(),
-    )
+    limiter = await attempt_limit(db)
+    account = await db.get(Record, ACCOUNT_ID)
+    if account:
+        password_valid = await verify_password(payload.password, account.data["password_hash"])
+        valid = password_valid and payload.username.strip().lower() == account.data["username"]
+    else:
+        valid = verify_setup_password(payload.password, s)
     if not valid:
-        attempts.append(current)
-        if limiter:
-            limiter.data = {"attempts": attempts}
-        else:
-            db.add(Record(id="login-limiter", collection="internal", data={"attempts": attempts}))
-        await db.commit()
-        raise HTTPException(401, "Invalid credentials")
-    if limiter:
-        limiter.data = {"attempts": []}
-    old_token = request.cookies.get("luma_session")
-    if old_token:
-        await db.execute(
-            delete(SessionToken).where(
-                SessionToken.digest == hashlib.sha256(old_token.encode()).hexdigest()
-            )
-        )
-    await db.execute(delete(SessionToken).where(SessionToken.expires_at < current))
-    token = secrets.token_urlsafe(48)
-    db.add(
-        SessionToken(
-            digest=hashlib.sha256(token.encode()).hexdigest(),
-            expires_at=current + s.session_ttl_seconds,
-        )
-    )
-    response.set_cookie(
-        "luma_session",
-        token,
-        httponly=True,
-        secure=s.production,
-        samesite="lax",
-        max_age=s.session_ttl_seconds,
-        path="/api",
-    )
+        await failed_attempt(db, limiter)
+    limiter.data = {"attempts": []}
+    await issue_session(db, response, s, old_token=request.cookies.get("luma_session"))
     return {"authenticated": True, "demo_mode": s.demo_mode}
+
+
+@router.get("/auth/account")
+async def account_status(request: Request) -> dict[str, Any]:
+    db = request.state.db
+    account = await db.get(Record, ACCOUNT_ID)
+    signed_in = await authenticated(db, request.cookies.get("luma_session"), False)
+    return {
+        "registered": account is not None,
+        "username": account.data["username"] if account and signed_in else None,
+        "demo_mode": request.app.state.settings.demo_mode,
+    }
+
+
+@router.post("/auth/register")
+async def register_account(
+    payload: RegisterAccount, request: Request, response: Response
+) -> dict[str, Any]:
+    db, settings = request.state.db, request.app.state.settings
+    if settings.demo_mode:
+        raise HTTPException(409, "Account setup is unavailable in demo mode")
+    if await db.get(Record, ACCOUNT_ID):
+        raise HTTPException(409, "This workspace already has an account. Sign in instead.")
+    limiter = await attempt_limit(db)
+    signed_in = await authenticated(db, request.cookies.get("luma_session"), False)
+    if not signed_in and not verify_setup_password(payload.setup_password, settings):
+        await failed_attempt(db, limiter)
+    db.add(
+        Record(
+            id=ACCOUNT_ID,
+            collection="internal",
+            data={
+                "username": payload.username,
+                "password_hash": await hash_password(payload.password),
+            },
+        )
+    )
+    limiter.data = {"attempts": []}
+    await issue_session(db, response, settings, revoke_all=True)
+    return {"registered": True, "username": payload.username, "demo_mode": False}
+
+
+@router.post("/auth/password")
+async def change_password(
+    payload: ChangePassword, request: Request, response: Response
+) -> dict[str, bool]:
+    db, settings = request.state.db, request.app.state.settings
+    if settings.demo_mode:
+        raise HTTPException(409, "Password changes are unavailable in demo mode")
+    account = await db.get(Record, ACCOUNT_ID)
+    if account is None:
+        raise HTTPException(409, "Create your account first")
+    limiter = await attempt_limit(db)
+    if not await verify_password(payload.current_password, account.data["password_hash"]):
+        await failed_attempt(db, limiter, status=403)
+    account.data = {**account.data, "password_hash": await hash_password(payload.password)}
+    limiter.data = {"attempts": []}
+    await issue_session(db, response, settings, revoke_all=True)
+    return {"updated": True}
 
 
 @router.post("/auth/logout")

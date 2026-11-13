@@ -564,3 +564,64 @@
     padding-inline: 16px;
   }
 }
+
+.account-entry {
+  width: min(380px, calc(100% - 48px));
+  min-width: 0;
+  margin: auto;
+  padding-block: 40px;
+}
+.account-entry .brand {
+  margin-bottom: 24px;
+}
+.account-form {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.account-form label {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  font-size: 13px;
+  margin: 0;
+}
+.account-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 12px;
+}
+.account-form .field-hint {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.account-form .muted {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.account-form .button {
+  margin-top: 0;
+  min-height: 44px;
+}
+.account-switch {
+  margin-top: 24px;
+  min-height: 44px;
+}
+.account-card > .muted {
+  margin-bottom: 20px;
+}
+.account-notice {
+  margin-top: 16px;
+  line-height: 1.6;
+}
+
+.settings-support {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}

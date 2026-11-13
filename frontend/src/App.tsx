@@ -32,6 +32,7 @@ import {
   Leaf,
 } from "@phosphor-icons/react";
 import Connections from "./Connections";
+import { AccountSettings, SignIn } from "./Account";
 import { api, ApiError, localDate, timeLabel } from "./api";
 import type {
   AppState,
@@ -283,8 +284,6 @@ export default function App() {
     localDate().slice(0, 7),
   );
   const [selectedDate, setSelectedDate] = useState(localDate());
-  const [password, setPassword] = useState("");
-  const [loginBusy, setLoginBusy] = useState(false);
   const noteCreateRequest = useRef<{
     key: string;
     input: string;
@@ -634,66 +633,15 @@ export default function App() {
   };
   if (unauthorized)
     return (
-      <div className="login-page">
-        <div className="login-art">
-          <Asterisk size={100} />
-          <h1>
-            A little more
-            <br />
-            room for you.
-          </h1>
-          <p>Your plans, your rituals, your own rhythm.</p>
-        </div>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setLoginBusy(true);
-            setError("");
-            try {
-              await api("/auth/login", "POST", { password });
-              authActive.current = true;
-              await refresh();
-              const status = await api<{ demo_mode: boolean }>("/auth/status");
-              setDemo(status.demo_mode);
-              setPassword("");
-            } catch (e) {
-              setError(e instanceof Error ? e.message : "Could not sign in.");
-            } finally {
-              setLoginBusy(false);
-              setLoading(false);
-            }
-          }}
-        >
-          <span className="brand">
-            <span className="brand-wordmark">luma</span>
-            <sup className="brand-registration" aria-hidden="true">
-              ®
-            </sup>
-          </span>
-          <h2>Welcome to your space.</h2>
-          <p className="muted">Enter your password to settle in.</p>
-          <label>
-            Password
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              autoFocus
-            />
-          </label>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          <button className="button dark" disabled={loginBusy}>
-            {loginBusy ? "Opening your space…" : "Come on in"}
-            <ArrowRight />
-          </button>
-        </form>
-      </div>
+      <SignIn
+        onSignedIn={async () => {
+          authActive.current = true;
+          await refresh();
+          const status = await api<{ demo_mode: boolean }>("/auth/status");
+          setDemo(status.demo_mode);
+          setLoading(false);
+        }}
+      />
     );
   return (
     <div className="app">
@@ -1909,7 +1857,10 @@ export default function App() {
                       Sign out
                     </button>
                   </section>
-                  <Connections onSync={refresh} />
+                  <div className="settings-support">
+                    <AccountSettings />
+                    <Connections onSync={refresh} />
+                  </div>
                 </div>
               )}
               <footer className="page-footer">
