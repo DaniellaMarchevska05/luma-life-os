@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     session_ttl_seconds: int = 86400
     openai_api_key: str = ""
     openai_model: str = "gpt-4.1-mini"
+    openai_speech_model: str = "gpt-4o-mini-tts"
     openai_realtime_model: str = "gpt-realtime"
     app_timezone: str = "Europe/Prague"
     openai_input_cost_per_million: float | None = None

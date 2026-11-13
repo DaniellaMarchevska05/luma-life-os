@@ -34,6 +34,7 @@ Environment variables override `backend/.env` when launched with `uv --directory
 | `OPENAI_API_KEY` | Empty selects deterministic demo assistant; populated enables live structured planning and voice. |
 | `OPENAI_MODEL` | `gpt-4.1-mini`, configurable for an account-supported Responses structured-output model. |
 | `OPENAI_REALTIME_MODEL` | `gpt-realtime`, configurable for an account-supported Realtime model. |
+| `OPENAI_SPEECH_MODEL` | `gpt-4o-mini-tts`; see the speech integration lifecycle note below. |
 | `APP_TIMEZONE` | `Europe/Prague`; validated IANA timezone for live assistant date context and daily summaries. |
 | `OPENAI_INPUT_COST_PER_MILLION`, `OPENAI_OUTPUT_COST_PER_MILLION` | Optional USD rates; empty/whitespace values normalize to unset. Cost is `null` without both rates; token counts still recorded. Configure current account/model pricing; no invented cost estimates. |
 | `GOOGLE_ACCESS_TOKEN` | Optional bearer OAuth access token with Calendar read access. |
@@ -117,6 +118,12 @@ Aggregate runs contain model, mode, allowed tool name, stages, duration, token c
 - Representative sample images use `/art/shopping-samples.png`, a 3-column × 2-row sheet: `image_index` 0 tree, 1 Christmas pillow, 2 mug, 3 lamp, 4 cardigan, 5 bag. `image_alt` identifies an illustrative sample. Every returned catalogue recommendation uses its matching sheet cell. Unpictured catalogue variants (including the espresso set and brass lamp) have been removed. Unsupported product families such as vases, books and yoga blocks return `[]`, never unrelated substitutes or unpictured placeholder cards. The nullable image response fields remain backward-compatible for future providers. Clients must crop the specified cell and retain sample labelling. Fresh demo databases seed tree/pillow wishes; existing databases are never reseeded.
 
 Unconfigured Google/Notion return `not_configured` with no writes. Provider errors are sanitized. The integration sync deadline is 60 seconds; read/search requests retry transient failures at most twice with backoff. No remote mutations are retried.
+
+## Spoken written replies
+
+`POST /api/assistant/speech` accepts `{ "text": "..." }` (1–3,000 characters) and returns uncached MP3 audio. It requires the owner session and allowed Origin, uses Marin, and never invokes tools, approves actions, or writes workspace records. The browser splits longer replies and plays every segment in order. Audio is kept transiently in memory; no application audio files or database records are created. The text is sent to OpenAI for synthesis. Two requests per application process may run concurrently, each with a 45-second deadline and no automatic provider retry. Client Stop cancels playback; synthesis already running upstream may still finish.
+
+**Lifecycle limitation:** OpenAI's [Speech API documentation](https://developers.openai.com/api/docs/guides/text-to-speech) announces shutdown of the default TTS model on **January 6, 2027**. This implementation uses the currently available literal-text narration endpoint. Before that date, migrate this adapter to the recommended Realtime workflow; changing the model string alone is insufficient. The written chat and existing live-voice path remain separate. Browser tests cover playback coordination with simulated audio; physical speaker output and Safari autoplay behavior require device verification.
 
 ## Voice WebSocket protocol
 

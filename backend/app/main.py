@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import time
@@ -18,6 +19,7 @@ from app.config import Settings
 from app.db import Database
 from app.integrations import Providers
 from app.seed import seed
+from app.speech import router as speech_router
 from app.voice import router as voice_router
 
 
@@ -97,6 +99,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.database = database
     app.state.providers = Providers(settings)
     app.state.assistant = Assistant(settings)
+    app.state.speech_slots = asyncio.Semaphore(2)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.origins,
@@ -114,6 +117,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
     app.include_router(router)
     app.include_router(voice_router)
+    app.include_router(speech_router)
     return app
 
 

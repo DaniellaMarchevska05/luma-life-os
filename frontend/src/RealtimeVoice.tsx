@@ -35,8 +35,10 @@ function encodePCM(samples: Float32Array, rate: number): string {
 }
 export default function RealtimeVoice({
   onResult,
+  onActiveChange,
 }: {
   onResult: (result: ChatResponse) => void;
+  onActiveChange?: (active: boolean) => void;
 }) {
   const [status, setStatus] = useState<
     "off" | "connecting" | "listening" | "speaking"
@@ -51,9 +53,15 @@ export default function RealtimeVoice({
   const playbackTime = useRef(0);
   const generation = useRef(0);
   const resultHandler = useRef(onResult);
+  const activityHandler = useRef(onActiveChange);
   useEffect(() => {
     resultHandler.current = onResult;
-  }, [onResult]);
+    activityHandler.current = onActiveChange;
+  }, [onResult, onActiveChange]);
+  function updateStatus(next: "off" | "connecting" | "listening" | "speaking") {
+    setStatus(next);
+    activityHandler.current?.(next !== "off");
+  }
   function release() {
     generation.current++;
     socket.current?.close();
@@ -77,7 +85,7 @@ export default function RealtimeVoice({
   useEffect(() => () => release(), []);
   function stop() {
     release();
-    setStatus("off");
+    updateStatus("off");
   }
   function playAudio(base64: string) {
     const ctx = context.current;
@@ -100,16 +108,16 @@ export default function RealtimeVoice({
         !playback.current.length &&
         socket.current?.readyState === WebSocket.OPEN
       )
-        setStatus("listening");
+        updateStatus("listening");
     };
     source.start(starts);
-    setStatus("speaking");
+    updateStatus("speaking");
   }
   async function start() {
     if (socket.current || context.current) return;
     setError("");
     setTranscript("");
-    setStatus("connecting");
+    updateStatus("connecting");
     const current = ++generation.current;
     try {
       const ctx = new AudioContext({ sampleRate: PCM_RATE });
@@ -173,7 +181,7 @@ export default function RealtimeVoice({
             count = 0;
           }
         };
-        setStatus("listening");
+        updateStatus("listening");
       };
       ws.onmessage = (message) => {
         if (current !== generation.current) return;
@@ -214,7 +222,7 @@ export default function RealtimeVoice({
           playback.current = [];
           playbackTime.current = 0;
           setTranscript("");
-          setStatus("listening");
+          updateStatus("listening");
         }
         if (
           (event.type === "response.output_audio_transcript.delta" ||

@@ -538,3 +538,29 @@
     padding-inline: 16px;
   }
 }
+
+.reply-audio-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 24px;
+  border-bottom: 1px solid #ead6e0;
+  flex-shrink: 0;
+}
+.reply-audio-controls button {
+  min-height: 36px;
+}
+.reply-audio-controls button[aria-pressed="true"] {
+  color: #8d4566;
+}
+.reply-listen {
+  min-height: 32px;
+  margin-top: 6px;
+}
+@media (max-width: 639px) {
+  .reply-audio-controls {
+    padding-inline: 16px;
+  }
+}
