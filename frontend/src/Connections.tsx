@@ -25,7 +25,7 @@ export default function Connections({
   );
   const [error, setError] = useState(() =>
     outcome && outcome !== "connected"
-      ? "Google connection was not completed. Check the redirect address, test-user access and Calendar permission, then reconnect."
+      ? "Google Calendar wasn’t connected. Try again and allow read-only calendar access when Google asks."
       : "",
   );
   const [notice, setNotice] = useState(() =>
@@ -131,27 +131,54 @@ export default function Connections({
             </span>
             <div>
               <strong>{item.name}</strong>
-              <p>{item.description}</p>
+              <p>
+                {item.id === "google"
+                  ? "Bring your Google events into your plan. Read-only access."
+                  : item.description}
+              </p>
               <span className={`connection-badge ${item.status}`}>
-                {item.status === "not_configured"
-                  ? "Not connected"
-                  : item.status.replaceAll("_", " ")}
+                {item.id === "google" &&
+                item.status !== "connected" &&
+                setup &&
+                !setup.google_client_configured
+                  ? "App setup needed"
+                  : item.status === "not_configured"
+                    ? "Not connected"
+                    : item.status.replaceAll("_", " ")}
               </span>
             </div>
             {item.id !== "openai" && (
               <div className="connection-actions">
                 <button
                   className="button secondary"
-                  disabled={busy || !setup?.editable}
-                  onClick={() =>
-                    setEditing(
-                      editing === item.id
-                        ? null
-                        : (item.id as "google" | "notion"),
-                    )
+                  disabled={
+                    busy ||
+                    !setup?.editable ||
+                    (item.id === "google" &&
+                      item.status !== "connected" &&
+                      !setup.google_client_configured)
                   }
+                  aria-describedby={
+                    item.id === "google" && item.status !== "connected"
+                      ? "google-connection-help"
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (item.id === "google" && item.status !== "connected")
+                      void run(authorize);
+                    else
+                      setEditing(
+                        editing === item.id
+                          ? null
+                          : (item.id as "google" | "notion"),
+                      );
+                  }}
                 >
-                  {item.status === "connected" ? "Manage" : "Set up"}
+                  {item.status === "connected"
+                    ? "Manage"
+                    : item.id === "google"
+                      ? "Connect Google"
+                      : "Set up"}
                 </button>
                 {item.status === "connected" && (
                   <button
@@ -185,11 +212,20 @@ export default function Connections({
               </div>
             )}
           </div>
+          {item.id === "google" && item.status !== "connected" && setup && (
+            <p className="google-connection-help" id="google-connection-help">
+              {!setup.editable
+                ? "Connect your calendar from your personal workspace. Connections are unavailable in this demo."
+                : setup.google_client_configured
+                  ? "Choose your Google account, then allow Luma to read your calendar. You sign in securely on Google’s own page."
+                  : "Google Calendar isn’t enabled for this Luma installation yet. Its operator needs to complete Developer setup below once. Then you can connect with your Google account."}
+            </p>
+          )}
           {editing === item.id && setup && (
             <div className="connection-setup">
               {item.id === "google" ? (
                 <>
-                  <h3>Connect Google Calendar</h3>
+                  <h3>Your Google connection</h3>
                   <p>
                     Luma reads your events; it cannot change your Google
                     calendar.
@@ -200,110 +236,9 @@ export default function Connections({
                       disabled={busy}
                       onClick={() => void run(authorize)}
                     >
-                      Continue with Google
+                      Reconnect Google
                     </button>
                   )}
-                  <details open={!setup.google_client_configured}>
-                    <summary>One-time Google setup</summary>
-                    <ol>
-                      <li>
-                        Open{" "}
-                        <a
-                          href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com"
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Google Cloud
-                        </a>
-                        , choose or create a project, and enable the Google
-                        Calendar API.
-                      </li>
-                      <li>
-                        In{" "}
-                        <a
-                          href="https://console.cloud.google.com/auth/overview"
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Google Auth Platform
-                        </a>
-                        , set the app name to Luma, complete the consent-screen
-                        details, and add your Google email as a test user if the
-                        app is in testing.
-                      </li>
-                      <li>
-                        Create an OAuth client with application type{" "}
-                        <strong>Web application</strong>. Add this exact
-                        authorized redirect URI:
-                        <code className="connection-uri">
-                          {setup.google_redirect_uri}
-                        </code>
-                      </li>
-                      <li>
-                        Enter its client ID and secret below. Google will then
-                        ask you to allow read-only calendar access.
-                      </li>
-                    </ol>
-                    <form
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        const form = event.currentTarget;
-                        const fields = new FormData(form);
-                        void run(async () => {
-                          await api("/integrations/google/configure", "POST", {
-                            client_id: String(fields.get("client_id")).trim(),
-                            client_secret: String(
-                              fields.get("client_secret"),
-                            ).trim(),
-                            calendar_id:
-                              String(fields.get("calendar_id")).trim() ||
-                              "primary",
-                          });
-                          form.reset();
-                          await load();
-                          await authorize();
-                        });
-                      }}
-                    >
-                      <label>
-                        Google client ID
-                        <input
-                          name="client_id"
-                          required
-                          autoComplete="off"
-                          placeholder="…apps.googleusercontent.com"
-                        />
-                      </label>
-                      <label>
-                        Google client secret
-                        <input
-                          name="client_secret"
-                          type="password"
-                          required
-                          autoComplete="new-password"
-                        />
-                      </label>
-                      <label>
-                        Calendar ID
-                        <input
-                          name="calendar_id"
-                          defaultValue={setup.google_calendar_id}
-                          autoComplete="off"
-                        />
-                        <small>
-                          Leave “primary” to use your main calendar.
-                        </small>
-                      </label>
-                      <button className="button dark" disabled={busy}>
-                        {busy ? "Connecting…" : "Save and continue with Google"}
-                      </button>
-                    </form>
-                  </details>
-                  <p className="small muted">
-                    Google apps in testing can require reconnection after seven
-                    days. Luma renews access automatically while Google permits
-                    it.
-                  </p>
                 </>
               ) : (
                 <>
@@ -380,17 +315,19 @@ export default function Connections({
                   </form>
                 </>
               )}
-              <p className="small muted">
-                Credentials stay on this Luma server and are never returned to
-                the browser after saving.
-              </p>
+              {item.id === "notion" && (
+                <p className="small muted">
+                  Credentials stay on this Luma server and are never returned to
+                  the browser after saving.
+                </p>
+              )}
               <div className="connection-actions">
                 <button
                   className="button secondary"
                   disabled={busy}
                   onClick={() => setEditing(null)}
                 >
-                  Close setup
+                  {item.id === "google" ? "Close" : "Close setup"}
                 </button>
                 {item.status === "connected" && (
                   <button
@@ -420,6 +357,120 @@ export default function Connections({
           )}
         </div>
       ))}
+      {setup?.editable && items.some((item) => item.id === "google") && (
+        <details className="connection-developer">
+          <summary>Developer setup</summary>
+          <div className="connection-setup">
+            <h3>Enable Google for this Luma installation</h3>
+            <p>
+              The app operator completes this once. Afterward, connecting a
+              calendar only requires signing in with Google and approving
+              access.
+            </p>
+            <ol>
+              <li>
+                Open{" "}
+                <a
+                  href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Google Cloud
+                </a>
+                , choose or create a project, and enable the Google Calendar
+                API.
+              </li>
+              <li>
+                In{" "}
+                <a
+                  href="https://console.cloud.google.com/auth/overview"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Google Auth Platform
+                </a>
+                , set the app name to Luma, complete the consent-screen details,
+                and add your Google email as a test user if the app is in
+                testing.
+              </li>
+              <li>
+                Create an OAuth client with application type{" "}
+                <strong>Web application</strong>. Add this exact authorized
+                redirect URI:
+                <code className="connection-uri">
+                  {setup.google_redirect_uri}
+                </code>
+              </li>
+              <li>
+                Save its client ID and secret below. Then use Connect Google
+                above to choose a Google account and approve read-only calendar
+                access.
+              </li>
+            </ol>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                const form = event.currentTarget;
+                const fields = new FormData(form);
+                void run(async () => {
+                  await api("/integrations/google/configure", "POST", {
+                    client_id: String(fields.get("client_id")).trim(),
+                    client_secret: String(fields.get("client_secret")).trim(),
+                    calendar_id:
+                      String(fields.get("calendar_id")).trim() || "primary",
+                  });
+                  form.reset();
+                  await load();
+                  if (alive.current)
+                    setNotice(
+                      "Google app setup saved. You can now connect or manage your Google account above.",
+                    );
+                });
+              }}
+            >
+              <label>
+                Google client ID
+                <input
+                  name="client_id"
+                  required
+                  autoComplete="off"
+                  placeholder="…apps.googleusercontent.com"
+                />
+              </label>
+              <label>
+                Google client secret
+                <input
+                  name="client_secret"
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                />
+              </label>
+              <label>
+                Calendar ID
+                <input
+                  name="calendar_id"
+                  defaultValue={setup.google_calendar_id}
+                  autoComplete="off"
+                />
+                <small>Leave “primary” to use your main calendar.</small>
+              </label>
+              <button className="button dark" disabled={busy}>
+                {busy ? "Saving…" : "Save Google app setup"}
+              </button>
+            </form>
+
+            <p className="small muted">
+              Google apps in testing can require reconnection after seven days.
+              Luma renews access automatically while Google permits it.
+            </p>
+            <p className="small muted">
+              Client credentials stay on this Luma server and are never returned
+              to the browser after saving.
+            </p>
+          </div>
+        </details>
+      )}
       {setup && !setup.editable && (
         <p className="small muted">
           Account setup is available in an owner-protected workspace. Demo mode
