@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { PlugsConnected } from "@phosphor-icons/react";
 import { api } from "./api";
+import SpotifyConnection from "./SpotifyConnection";
 import type { Integration } from "./types";
 
 interface Setup {
   editable: boolean;
+  spotify_client_configured?: boolean;
+  spotify_redirect_uri?: string;
   google_client_configured: boolean;
   google_redirect_uri: string;
   google_calendar_id: string;
@@ -123,240 +126,256 @@ export default function Connections({
           Reload connections
         </button>
       )}
-      {items.map((item) => (
-        <div className="connection-group" key={item.id}>
-          <div className="integration-row">
-            <span className="integration-icon" aria-hidden="true">
-              {item.name.charAt(0)}
-            </span>
-            <div>
-              <strong>{item.name}</strong>
-              <p>
-                {item.id === "google"
-                  ? "Bring your Google events into your plan. Read-only access."
-                  : item.description}
-              </p>
-              <span className={`connection-badge ${item.status}`}>
-                {item.id === "google" &&
-                item.status !== "connected" &&
-                setup &&
-                !setup.google_client_configured
-                  ? "App setup needed"
-                  : item.status === "not_configured"
-                    ? "Not connected"
-                    : item.status.replaceAll("_", " ")}
+      {items
+        .filter((item) => item.id !== "spotify")
+        .map((item) => (
+          <div className="connection-group" key={item.id}>
+            <div className="integration-row">
+              <span className="integration-icon" aria-hidden="true">
+                {item.name.charAt(0)}
               </span>
-            </div>
-            {item.id !== "openai" && (
-              <div className="connection-actions">
-                <button
-                  className="button secondary"
-                  disabled={
-                    busy ||
-                    !setup?.editable ||
-                    (item.id === "google" &&
-                      item.status !== "connected" &&
-                      !setup.google_client_configured)
-                  }
-                  aria-describedby={
-                    item.id === "google" && item.status !== "connected"
-                      ? "google-connection-help"
-                      : undefined
-                  }
-                  onClick={() => {
-                    if (item.id === "google" && item.status !== "connected")
-                      void run(authorize);
-                    else
-                      setEditing(
-                        editing === item.id
-                          ? null
-                          : (item.id as "google" | "notion"),
-                      );
-                  }}
-                >
-                  {item.status === "connected"
-                    ? "Manage"
-                    : item.id === "google"
-                      ? "Connect Google"
-                      : "Set up"}
-                </button>
-                {item.status === "connected" && (
-                  <button
-                    className="button dark"
-                    disabled={busy}
-                    onClick={() =>
-                      void run(async () => {
-                        const result = await api<{
-                          imported: number;
-                          tasks_imported?: number;
-                          status: string;
-                        }>(`/integrations/${item.id}/sync`, "POST");
-                        if (result.status !== "connected")
-                          throw new Error(
-                            "Connect this account before syncing.",
-                          );
-                        await onSync();
-                        await load();
-                        if (alive.current)
-                          setNotice(
-                            item.id === "google"
-                              ? `${result.imported} calendar events synced.`
-                              : `${result.imported} pages indexed${result.tasks_imported ? ` and ${result.tasks_imported} tasks imported` : ""}.${result.imported === 0 ? " Share pages with your Notion connection, then sync again." : ""}`,
-                          );
-                      })
-                    }
-                  >
-                    {busy ? "Working…" : "Sync"}
-                  </button>
-                )}
+              <div>
+                <strong>{item.name}</strong>
+                <p>
+                  {item.id === "google"
+                    ? "Bring your Google events into your plan. Read-only access."
+                    : item.description}
+                </p>
+                <span className={`connection-badge ${item.status}`}>
+                  {item.id === "google" &&
+                  item.status !== "connected" &&
+                  setup &&
+                  !setup.google_client_configured
+                    ? "App setup needed"
+                    : item.status === "not_configured"
+                      ? "Not connected"
+                      : item.status.replaceAll("_", " ")}
+                </span>
               </div>
-            )}
-          </div>
-          {item.id === "google" && item.status !== "connected" && setup && (
-            <p className="google-connection-help" id="google-connection-help">
-              {!setup.editable
-                ? "Connect your calendar from your personal workspace. Connections are unavailable in this demo."
-                : setup.google_client_configured
-                  ? "Choose your Google account, then allow Luma to read your calendar. You sign in securely on Google’s own page."
-                  : "Google Calendar isn’t enabled for this Luma installation yet. Its operator needs to complete Developer setup below once. Then you can connect with your Google account."}
-            </p>
-          )}
-          {editing === item.id && setup && (
-            <div className="connection-setup">
-              {item.id === "google" ? (
-                <>
-                  <h3>Your Google connection</h3>
-                  <p>
-                    Luma reads your events; it cannot change your Google
-                    calendar.
-                  </p>
-                  {setup.google_client_configured && (
+              {item.id !== "openai" && (
+                <div className="connection-actions">
+                  <button
+                    className="button secondary"
+                    disabled={
+                      busy ||
+                      !setup?.editable ||
+                      (item.id === "google" &&
+                        item.status !== "connected" &&
+                        !setup.google_client_configured)
+                    }
+                    aria-describedby={
+                      item.id === "google" && item.status !== "connected"
+                        ? "google-connection-help"
+                        : undefined
+                    }
+                    onClick={() => {
+                      if (item.id === "google" && item.status !== "connected")
+                        void run(authorize);
+                      else
+                        setEditing(
+                          editing === item.id
+                            ? null
+                            : (item.id as "google" | "notion"),
+                        );
+                    }}
+                  >
+                    {item.status === "connected"
+                      ? "Manage"
+                      : item.id === "google"
+                        ? "Connect Google"
+                        : "Set up"}
+                  </button>
+                  {item.status === "connected" && (
                     <button
                       className="button dark"
                       disabled={busy}
-                      onClick={() => void run(authorize)}
+                      onClick={() =>
+                        void run(async () => {
+                          const result = await api<{
+                            imported: number;
+                            tasks_imported?: number;
+                            status: string;
+                          }>(`/integrations/${item.id}/sync`, "POST");
+                          if (result.status !== "connected")
+                            throw new Error(
+                              "Connect this account before syncing.",
+                            );
+                          await onSync();
+                          await load();
+                          if (alive.current)
+                            setNotice(
+                              item.id === "google"
+                                ? `${result.imported} calendar events synced.`
+                                : `${result.imported} pages indexed${result.tasks_imported ? ` and ${result.tasks_imported} tasks imported` : ""}.${result.imported === 0 ? " Share pages with your Notion connection, then sync again." : ""}`,
+                            );
+                        })
+                      }
                     >
-                      Reconnect Google
+                      {busy ? "Working…" : "Sync"}
                     </button>
                   )}
-                </>
-              ) : (
-                <>
-                  <h3>Connect Notion</h3>
-                  <ol>
-                    <li>
-                      Create an <strong>internal connection</strong> in the{" "}
-                      <a
-                        href="https://www.notion.so/profile/integrations"
-                        target="_blank"
-                        rel="noreferrer"
+                </div>
+              )}
+            </div>
+            {item.id === "google" && item.status !== "connected" && setup && (
+              <p className="google-connection-help" id="google-connection-help">
+                {!setup.editable
+                  ? "Connect your calendar from your personal workspace. Connections are unavailable in this demo."
+                  : setup.google_client_configured
+                    ? "Choose your Google account, then allow Luma to read your calendar. You sign in securely on Google’s own page."
+                    : "Google Calendar isn’t enabled for this Luma installation yet. Its operator needs to complete Developer setup below once. Then you can connect with your Google account."}
+              </p>
+            )}
+            {editing === item.id && setup && (
+              <div className="connection-setup">
+                {item.id === "google" ? (
+                  <>
+                    <h3>Your Google connection</h3>
+                    <p>
+                      Luma reads your events; it cannot change your Google
+                      calendar.
+                    </p>
+                    {setup.google_client_configured && (
+                      <button
+                        className="button dark"
+                        disabled={busy}
+                        onClick={() => void run(authorize)}
                       >
-                        Notion developer portal
-                      </a>{" "}
-                      for your workspace. Enable <strong>Read content</strong>;
-                      Luma does not need write permissions.
-                    </li>
-                    <li>
-                      Copy its internal connection token from Configuration and
-                      enter it below.
-                    </li>
-                    <li>
-                      On each Notion page you want Luma to read, open{" "}
-                      <strong>••• → Connections</strong> and add your
-                      connection. Then sync here.
-                    </li>
-                  </ol>
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const form = event.currentTarget;
-                      const fields = new FormData(form);
-                      void run(async () => {
-                        await api("/integrations/notion/configure", "POST", {
-                          token: String(fields.get("token")).trim(),
-                          database_id: String(fields.get("database_id")).trim(),
+                        Reconnect Google
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <h3>Connect Notion</h3>
+                    <ol>
+                      <li>
+                        Create an <strong>internal connection</strong> in the{" "}
+                        <a
+                          href="https://www.notion.so/profile/integrations"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Notion developer portal
+                        </a>{" "}
+                        for your workspace. Enable <strong>Read content</strong>
+                        ; Luma does not need write permissions.
+                      </li>
+                      <li>
+                        Copy its internal connection token from Configuration
+                        and enter it below.
+                      </li>
+                      <li>
+                        On each Notion page you want Luma to read, open{" "}
+                        <strong>••• → Connections</strong> and add your
+                        connection. Then sync here.
+                      </li>
+                    </ol>
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const form = event.currentTarget;
+                        const fields = new FormData(form);
+                        void run(async () => {
+                          await api("/integrations/notion/configure", "POST", {
+                            token: String(fields.get("token")).trim(),
+                            database_id: String(
+                              fields.get("database_id"),
+                            ).trim(),
+                          });
+                          form.reset();
+                          await load();
+                          if (alive.current) {
+                            setNotice(
+                              "Notion is connected. Share the pages you want to import, then choose Sync.",
+                            );
+                            setEditing(null);
+                          }
                         });
-                        form.reset();
-                        await load();
-                        if (alive.current) {
-                          setNotice(
-                            "Notion is connected. Share the pages you want to import, then choose Sync.",
-                          );
-                          setEditing(null);
-                        }
-                      });
-                    }}
-                  >
-                    <label>
-                      Notion connection token
-                      <input
-                        name="token"
-                        type="password"
-                        required
-                        autoComplete="new-password"
-                      />
-                    </label>
-                    <label>
-                      Task database ID <span className="muted">(optional)</span>
-                      <input
-                        name="database_id"
-                        defaultValue={setup.notion_database_id}
-                        autoComplete="off"
-                        pattern="([a-fA-F0-9]{32}|[a-fA-F0-9-]{36})?"
-                      />
-                      <small>
-                        Leave blank to index shared pages only. Add a shared
-                        database ID to import its pages as tasks.
-                      </small>
-                    </label>
-                    <button className="button dark" disabled={busy}>
-                      {busy ? "Verifying…" : "Verify and connect Notion"}
-                    </button>
-                  </form>
-                </>
-              )}
-              {item.id === "notion" && (
-                <p className="small muted">
-                  Credentials stay on this Luma server and are never returned to
-                  the browser after saving.
-                </p>
-              )}
-              <div className="connection-actions">
-                <button
-                  className="button secondary"
-                  disabled={busy}
-                  onClick={() => setEditing(null)}
-                >
-                  {item.id === "google" ? "Close" : "Close setup"}
-                </button>
-                {item.status === "connected" && (
+                      }}
+                    >
+                      <label>
+                        Notion connection token
+                        <input
+                          name="token"
+                          type="password"
+                          required
+                          autoComplete="new-password"
+                        />
+                      </label>
+                      <label>
+                        Task database ID{" "}
+                        <span className="muted">(optional)</span>
+                        <input
+                          name="database_id"
+                          defaultValue={setup.notion_database_id}
+                          autoComplete="off"
+                          pattern="([a-fA-F0-9]{32}|[a-fA-F0-9-]{36})?"
+                        />
+                        <small>
+                          Leave blank to index shared pages only. Add a shared
+                          database ID to import its pages as tasks.
+                        </small>
+                      </label>
+                      <button className="button dark" disabled={busy}>
+                        {busy ? "Verifying…" : "Verify and connect Notion"}
+                      </button>
+                    </form>
+                  </>
+                )}
+                {item.id === "notion" && (
+                  <p className="small muted">
+                    Credentials stay on this Luma server and are never returned
+                    to the browser after saving.
+                  </p>
+                )}
+                <div className="connection-actions">
                   <button
                     className="button secondary"
                     disabled={busy}
-                    onClick={() =>
-                      void run(async () => {
-                        await api(
-                          `/integrations/${item.id}/connection`,
-                          "DELETE",
-                        );
-                        await load();
-                        if (alive.current) {
-                          setEditing(null);
-                          setNotice(
-                            `${item.name} disconnected from Luma. Imported records are kept. You can also revoke access in your provider account.`,
-                          );
-                        }
-                      })
-                    }
+                    onClick={() => setEditing(null)}
                   >
-                    Disconnect from Luma
+                    {item.id === "google" ? "Close" : "Close setup"}
                   </button>
-                )}
+                  {item.status === "connected" && (
+                    <button
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          await api(
+                            `/integrations/${item.id}/connection`,
+                            "DELETE",
+                          );
+                          await load();
+                          if (alive.current) {
+                            setEditing(null);
+                            setNotice(
+                              `${item.name} disconnected from Luma. Imported records are kept. You can also revoke access in your provider account.`,
+                            );
+                          }
+                        })
+                      }
+                    >
+                      Disconnect from Luma
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      ))}
+            )}
+          </div>
+        ))}
+      {setup &&
+        items
+          .filter((item) => item.id === "spotify")
+          .map((item) => (
+            <SpotifyConnection
+              key={item.id}
+              item={item}
+              setup={setup}
+              onReload={load}
+            />
+          ))}
       {setup?.editable && items.some((item) => item.id === "google") && (
         <details className="connection-developer">
           <summary>Developer setup</summary>

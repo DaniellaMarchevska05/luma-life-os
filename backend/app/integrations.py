@@ -16,6 +16,7 @@ from app.config import Settings
 from app.connections import Connections
 from app.db import Document, Record, index_record
 from app.models import Event, Task
+from app.spotify import Spotify
 
 
 async def request_json(
@@ -47,6 +48,7 @@ class Providers:
     def __init__(self, settings: Settings):
         self.settings = settings
         self.connections = Connections(settings)
+        self.spotify = Spotify(self.connections)
         self.http = httpx.AsyncClient(timeout=httpx.Timeout(4), follow_redirects=False)
         self.weather_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
@@ -64,6 +66,12 @@ class Providers:
                 "name": "Notion",
                 "status": "connected" if s.notion_token else "not_configured",
                 "description": "Find shared pages with Luma. Optionally import a shared task database.",
+            },
+            {
+                "id": "spotify",
+                "name": "Spotify",
+                "status": "connected" if self.spotify.connected else "not_configured",
+                "description": "Your most recently played song, a little closer.",
             },
             {
                 "id": "openai",

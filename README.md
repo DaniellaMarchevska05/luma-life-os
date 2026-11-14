@@ -42,7 +42,7 @@ Open **http://localhost:8080**. See [deployment and operations](docs/DEPLOYMENT.
 | Thought board    | Arrange smaller notes freely; choose shapes/sizes, format text, preview, zoom and find every note                |
 | My wishlist      | Organize categories and saved links; expand relevant pictured sample finds for each wish                         |
 | Ask Luma         | Ask about saved information and request validated application actions; approve consequential changes             |
-| Settings         | Edit your profile, connect Google/Notion, and sync accounts                                                 |
+| Settings         | Edit your profile, connect Google/Notion/Spotify, and manage account access                                  |
 
 The [Chrome extension](extension/README.md) adds real navigation blocking, grouping duplicate website tabs, and a private focus journal. It runs independently of the web timer and does not transmit browsing history.
 
@@ -57,6 +57,8 @@ Create your personal login in **Settings → Your account → Create my account*
 In chat, enable **Read replies aloud** to hear new written replies, or choose **Listen** beneath an answer. **Stop**, starting the microphone, or closing chat stops playback. This opt-in setting lasts while chat is open. Narration uses an AI-generated Marin voice through the server's OpenAI connection; text remains available if audio fails. Realtime voice conversations already speak and are not narrated twice. See the [speech integration lifecycle note](backend/README.md#spoken-written-replies) before a long-term deployment.
 
 Google Calendar and Notion use real HTTP adapters. Connect them from authenticated Settings: **Connect Google** opens Google sign-in and read-only consent once the operator completes the separate **Developer setup**; Google uses read-only OAuth with token renewal; Notion verifies an internal connection token and imports only shared content. They never silently claim an external sync without credentials. Shopping recommendations are sample data with honest source labels and outbound search links; Luma does not scrape marketplaces, contact sellers, purchase anything, or invent live availability. Provider configuration and exact limitations are in [backend/README.md](backend/README.md).
+
+Connect **Spotify** in Settings to show your last played song, artist, and album artwork on **My day**. Tap the song to open its Spotify link; your device handles the app or web player. Explicit **App** and **Web** shortcuts are also available. Luma only reads recently played history; it does not control playback. The operator must first register a Spotify app and save its client ID under **Spotify developer setup**, then authorize their account. No client secret is needed. Development-mode Spotify apps require a Premium app owner and allowlisted users. See the [Spotify setup and limits](backend/README.md#spotify-last-played) for details.
 
 ## Architecture
 
