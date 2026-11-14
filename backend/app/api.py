@@ -40,7 +40,7 @@ from app.db import (
     state,
     uid,
 )
-from app.integrations import shopping
+from app.integrations import Providers, shopping
 from app.models import (
     COLLECTIONS,
     ApproveRequest,
@@ -51,6 +51,7 @@ from app.models import (
     Profile,
     ShoppingRecommendation,
 )
+from app.spotify import SpotifyConfiguration
 
 
 async def authenticated(db: AsyncSession, token: str | None, demo: bool) -> bool:
@@ -316,7 +317,10 @@ def editable_connections(request: Request) -> None:
 
 @router.get("/integrations/setup")
 async def integration_setup(request: Request) -> dict[str, Any]:
-    return dict(request.app.state.providers.connections.setup())
+    return {
+        **request.app.state.providers.connections.setup(),
+        **request.app.state.providers.spotify.setup(),
+    }
 
 
 @router.post("/integrations/google/configure")
@@ -370,6 +374,57 @@ async def google_callback(
     )
 
 
+@router.post("/integrations/spotify/configure")
+async def configure_spotify(body: SpotifyConfiguration, request: Request) -> dict[str, bool]:
+    editable_connections(request)
+    await request.app.state.providers.spotify.configure(body)
+    return {"configured": True}
+
+
+@router.post("/integrations/spotify/authorize")
+async def authorize_spotify(request: Request) -> dict[str, str]:
+    editable_connections(request)
+    origin = request.headers.get("origin")
+    if origin and origin != request.app.state.settings.app_public_url:
+        raise HTTPException(
+            409,
+            "Open Luma at "
+            + request.app.state.settings.app_public_url
+            + " before connecting Spotify.",
+        )
+    return {
+        "url": await request.app.state.providers.spotify.authorize(
+            request.cookies.get("luma_session", "")
+        )
+    }
+
+
+@router.get("/integrations/spotify/callback")
+async def spotify_callback(
+    request: Request, state: str = "", code: str = "", error: str = ""
+) -> Response:
+    editable_connections(request)
+    providers = request.app.state.providers
+    outcome = "connected"
+    try:
+        await providers.spotify.callback(
+            providers.http, state, code, request.cookies.get("luma_session", ""), error
+        )
+    except (HTTPException, httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+        outcome = "failed"
+    return RedirectResponse(
+        request.app.state.settings.app_public_url + "/?spotify=" + outcome + "#settings",
+        status_code=303,
+        headers={"Referrer-Policy": "no-referrer"},
+    )
+
+
+@router.get("/integrations/spotify/recent")
+async def spotify_recent(request: Request) -> dict[str, Any]:
+    providers: Providers = request.app.state.providers
+    return await providers.spotify.recent(providers.http)
+
+
 @router.post("/integrations/notion/configure")
 async def configure_notion(body: NotionConfiguration, request: Request) -> dict[str, bool]:
     editable_connections(request)
@@ -381,7 +436,10 @@ async def configure_notion(body: NotionConfiguration, request: Request) -> dict[
 @router.delete("/integrations/{provider}/connection")
 async def disconnect_provider(provider: str, request: Request) -> dict[str, bool]:
     editable_connections(request)
-    request.app.state.providers.connections.disconnect(provider)
+    if provider == "spotify":
+        await request.app.state.providers.spotify.disconnect()
+    else:
+        request.app.state.providers.connections.disconnect(provider)
     return {"disconnected": True}
 
 

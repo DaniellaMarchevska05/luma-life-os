@@ -32,6 +32,7 @@ import {
   Leaf,
 } from "@phosphor-icons/react";
 import Connections from "./Connections";
+import SpotifyWidget from "./SpotifyWidget";
 import { AccountSettings, SignIn } from "./Account";
 import { api, ApiError, localDate, timeLabel } from "./api";
 import type {
@@ -960,30 +961,34 @@ export default function App() {
                       </div>
                     </dl>
                   </section>
-                  <div className="day-banner intention-banner">
-                    <span className="banner-icon">
-                      <Sparkle size={23} />
-                    </span>
-                    <div>
-                      <strong>
-                        A good day starts with a little intention.
-                      </strong>
-                      <span>
-                        You have{" "}
-                        {
-                          state.tasks.filter(
-                            (t) =>
-                              !t.completed &&
-                              (!t.due_date || t.due_date === today),
-                          ).length
-                        }{" "}
-                        things on your list. Let’s make space for what matters.
+                  <div className="overview-companions">
+                    <div className="day-banner intention-banner">
+                      <span className="banner-icon">
+                        <Sparkle size={23} />
                       </span>
+                      <div>
+                        <strong>
+                          A good day starts with a little intention.
+                        </strong>
+                        <span>
+                          You have{" "}
+                          {
+                            state.tasks.filter(
+                              (t) =>
+                                !t.completed &&
+                                (!t.due_date || t.due_date === today),
+                            ).length
+                          }{" "}
+                          things on your list. Let’s make space for what
+                          matters.
+                        </span>
+                      </div>
+                      <button onClick={() => setChatOpen(true)}>
+                        Plan with Luma
+                        <ArrowRight size={18} />
+                      </button>
                     </div>
-                    <button onClick={() => setChatOpen(true)}>
-                      Plan with Luma
-                      <ArrowRight size={18} />
-                    </button>
+                    <SpotifyWidget onSettings={() => navigate("settings")} />
                   </div>
                   <div className="dashboard-grid">
                     <section className="card today-card">

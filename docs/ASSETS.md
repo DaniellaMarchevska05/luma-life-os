@@ -1,5 +1,7 @@
 # Asset credits
 
+- `frontend/public/art/spotify-logo.svg`: unmodified black full Spotify logo from Spotify's [official brand asset archive](https://developer.spotify.com/images/guidelines/design/2024-spotify-full-logo.zip), used to attribute the Spotify integration under its [design guidelines](https://developer.spotify.com/documentation/design). Album artwork is displayed directly from Spotify's image CDN without cropping or overlays; it is not bundled with Luma. Browser-test artwork is a synthetic fixture.
+
 - [Manrope / Fontsource](https://fontsource.org/fonts/manrope): SIL Open Font License 1.1. Self-hosted npm package `@fontsource/manrope`.
 - [Cormorant Garamond / Fontsource](https://fontsource.org/fonts/cormorant-garamond): SIL Open Font License 1.1; copyright The Cormorant Project Authors. Self-hosted `@fontsource/cormorant-garamond`.
 - [Great Vibes / Fontsource](https://fontsource.org/fonts/great-vibes): SIL Open Font License 1.1. Self-hosted `@fontsource/great-vibes`.
