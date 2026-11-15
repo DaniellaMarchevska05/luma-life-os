@@ -465,6 +465,23 @@
   overflow-wrap: anywhere;
   font-size: 12px;
 }
+.connection-address {
+  display: grid;
+  gap: 8px;
+  margin-block: 8px;
+  min-width: 0;
+}
+.connection-address .connection-uri {
+  margin: 0;
+}
+.connection-address .button {
+  justify-self: start;
+  min-height: 44px;
+}
+.connection-setup input[type="file"] {
+  width: 100%;
+  min-width: 0;
+}
 .connection-notice {
   padding: 12px;
   background: #edf1e7;
@@ -635,6 +652,7 @@
   color: var(--muted);
 }
 .connection-developer {
+  scroll-margin-top: 80px;
   border-top: 1px solid var(--line);
   margin-top: 8px;
   padding-top: 8px;

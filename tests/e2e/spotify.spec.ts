@@ -116,7 +116,7 @@ test("empty history and provider errors have recoverable honest states", async (
   ).toBeVisible();
 });
 
-test("Spotify setup enables explicit authorization without pretending to connect", async ({
+test("Spotify Connect guides setup and continues to explicit account authorization", async ({
   page,
 }) => {
   let configured = false,
@@ -170,18 +170,19 @@ test("Spotify setup enables explicit authorization without pretending to connect
   await page.goto("/#settings");
   await expect(
     page.getByRole("button", { name: "Connect Spotify", exact: true }),
-  ).toBeDisabled();
-  await expect(page.getByLabel("Spotify client ID")).not.toBeVisible();
-  await page.getByText("Spotify developer setup", { exact: true }).click();
-  await page.getByLabel("Spotify client ID").fill("a".repeat(32));
-  await page.getByRole("button", { name: "Save Spotify app setup" }).click();
-  await expect(
-    page.getByRole("button", { name: "Connect Spotify", exact: true }),
   ).toBeEnabled();
-  expect(authorizations).toBe(0);
-  await expect(page.getByText("Not connected", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Spotify client ID")).not.toBeVisible();
   await page
     .getByRole("button", { name: "Connect Spotify", exact: true })
+    .click();
+  await expect(
+    page.getByText("Spotify connection setup", { exact: true }),
+  ).toBeFocused();
+  await page.getByLabel("Spotify client ID").fill("a".repeat(32));
+  expect(authorizations).toBe(0);
+  expect(configured).toBe(false);
+  await page
+    .getByRole("button", { name: "Save and sign in with Spotify" })
     .click();
   await expect(page).toHaveURL(/^https:\/\/accounts\.spotify\.com\/authorize/);
   expect(authorizations).toBe(1);
