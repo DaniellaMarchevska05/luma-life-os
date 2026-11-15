@@ -171,7 +171,7 @@ async function googleSetup(
   return state;
 }
 
-test("Google app setup is separate from connecting a personal calendar", async ({
+test("Google Connect guides setup, imports a file privately, then opens sign-in", async ({
   page,
 }) => {
   const state = await googleSetup(page);
@@ -185,35 +185,58 @@ test("Google app setup is separate from connecting a personal calendar", async (
     return route.fulfill({ json: { configured: true } });
   });
   await page.goto("/#settings");
-  await expect(
-    page.getByRole("button", { name: "Connect Google", exact: true }),
-  ).toBeDisabled();
-  await expect(
-    page.getByText("App setup needed", { exact: true }),
-  ).toBeVisible();
   await expect(page.getByLabel("Google client secret")).not.toBeVisible();
-  await page.getByText("Developer setup", { exact: true }).click();
   await page
-    .getByLabel("Google client ID")
-    .fill("fixture.apps.googleusercontent.com");
-  await page.getByLabel("Google client secret").fill("fixture-google-secret");
-  await page.getByRole("button", { name: "Save Google app setup" }).click();
+    .getByRole("button", { name: "Connect Google", exact: true })
+    .click();
   await expect(
-    page.getByRole("button", { name: "Connect Google", exact: true }),
-  ).toBeEnabled();
-  await expect(page.getByText("Not connected", { exact: true })).toBeVisible();
-  expect(state.authorized).toBe(0);
+    page.getByText("Google connection setup", { exact: true }),
+  ).toBeFocused();
+  await expect(page.getByLabel("Google client secret")).toBeVisible();
+  const upload = page.getByLabel("Import Google setup file (.json)");
+  await upload.setInputFiles({
+    name: "invalid.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("not json"),
+  });
+  await expect(page.getByRole("alert")).toContainText(
+    "isn’t a valid Google setup file",
+  );
+  expect(state.configured).toBe(false);
+  const web = {
+    client_id: "fixture.apps.googleusercontent.com",
+    client_secret: "fixture-google-secret",
+    redirect_uris: ["http://wrong.example/callback"],
+  };
+  await upload.setInputFiles({
+    name: "wrong.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ web })),
+  });
+  await expect(page.getByRole("alert")).toContainText(
+    "Add the callback address",
+  );
   await expect(page.getByLabel("Google client secret")).toHaveValue("");
-  await expect(
-    page.getByRole("status").filter({ hasText: "Google app setup saved" }),
-  ).toBeVisible();
+  web.redirect_uris = [
+    "http://127.0.0.1:5173/api/integrations/google/callback",
+  ];
+  await upload.setInputFiles({
+    name: "client.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ web })),
+  });
+  await expect(page.getByLabel("Google client secret")).toHaveValue(
+    "fixture-google-secret",
+  );
+  expect(state.configured).toBe(false);
+  expect(state.authorized).toBe(0);
   expect(
     await page.evaluate(() =>
       JSON.stringify({ ...localStorage, ...sessionStorage }),
     ),
   ).not.toContain("fixture-google-secret");
   await page
-    .getByRole("button", { name: "Connect Google", exact: true })
+    .getByRole("button", { name: "Save and sign in with Google" })
     .click();
   await expect(page).toHaveURL(/^https:\/\/accounts\.google\.com\//);
   expect(state.authorized).toBe(1);
@@ -284,4 +307,60 @@ test("cancelled Google connection explains retry without exposing developer inst
   await expect(
     page.getByRole("button", { name: "Connect Google", exact: true }),
   ).toBeEnabled();
+});
+
+test("callback copy succeeds or provides a manual fallback", async ({
+  page,
+  context,
+}) => {
+  await googleSetup(page);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/#settings");
+  await page
+    .getByRole("button", { name: "Connect Google", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Copy callback address" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Address copied." }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "http://127.0.0.1:5173/api/integrations/google/callback",
+  );
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => {
+      throw new Error("denied");
+    };
+  });
+  await page.getByRole("button", { name: "Copy callback address" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Select and copy" }),
+  ).toBeVisible();
+});
+
+test("setup save failures do not start Google sign-in and keep entered details", async ({
+  page,
+}) => {
+  const state = await googleSetup(page);
+  await page.route("**/api/integrations/google/configure", (route) =>
+    route.fulfill({
+      status: 503,
+      json: { detail: "Could not save setup. Try again." },
+    }),
+  );
+  await page.goto("/#settings");
+  await page
+    .getByRole("button", { name: "Connect Google", exact: true })
+    .click();
+  await page
+    .getByLabel("Google client ID")
+    .fill("fixture.apps.googleusercontent.com");
+  await page.getByLabel("Google client secret").fill("fixture-google-secret");
+  await page
+    .getByRole("button", { name: "Save and sign in with Google" })
+    .click();
+  await expect(page.getByRole("alert")).toContainText("Could not save setup");
+  expect(state.authorized).toBe(0);
+  await expect(page.getByLabel("Google client secret")).toHaveValue(
+    "fixture-google-secret",
+  );
 });

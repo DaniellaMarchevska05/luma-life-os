@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import ConnectionAddress from "./ConnectionAddress";
 import type { Integration } from "./types";
 
 type Setup = {
@@ -31,6 +32,8 @@ export default function SpotifyConnection({
       : "",
   );
   const alive = useRef(true);
+  const setupPanel = useRef<HTMLDetailsElement>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
   useEffect(() => {
     alive.current = true;
     const url = new URL(window.location.href);
@@ -92,10 +95,15 @@ export default function SpotifyConnection({
           <div className="connection-actions">
             <button
               className="button secondary"
-              disabled={
-                busy || !setup.editable || !setup.spotify_client_configured
-              }
-              onClick={() => void run(connect)}
+              disabled={busy || !setup.editable}
+              onClick={() => {
+                if (setup.spotify_client_configured) void run(connect);
+                else if (setupPanel.current) {
+                  setupPanel.current.open = true;
+                  setupPanel.current.querySelector("summary")?.focus();
+                  setupPanel.current.scrollIntoView({ block: "start" });
+                }
+              }}
             >
               {item.status === "connected"
                 ? "Reconnect Spotify"
@@ -127,28 +135,32 @@ export default function SpotifyConnection({
               ? "Connect Spotify from your personal workspace."
               : setup.spotify_client_configured
                 ? "Sign in on Spotify and allow access to your recently played songs."
-                : "Spotify needs a one-time app setup for this Luma installation. After that, just connect your Spotify account."}
+                : "First time? Connect Spotify will guide you through a one-time setup. After that, just sign in."}
           </p>
         )}
-        {error && (
+        {error && !setupOpen && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
-        {notice && (
+        {notice && !setupOpen && (
           <p className="connection-notice" role="status">
             {notice}
           </p>
         )}
       </div>
       {setup.editable && (
-        <details className="connection-developer">
-          <summary>Spotify developer setup</summary>
+        <details
+          className="connection-developer"
+          ref={setupPanel}
+          onToggle={(event) => setSetupOpen(event.currentTarget.open)}
+        >
+          <summary>Spotify connection setup</summary>
           <div className="connection-setup">
-            <h3>Enable Spotify for Luma</h3>
+            <h3>Connect your Spotify</h3>
             <p>
-              The app operator completes this once. Only a client ID is needed;
-              Luma uses a secure sign-in flow without a client secret.
+              Spotify needs a one-time registration for this private Luma app.
+              You only need to copy one client ID; no client secret.
             </p>
             <ol>
               <li>
@@ -164,9 +176,7 @@ export default function SpotifyConnection({
               </li>
               <li>
                 Add this exact redirect address:
-                <code className="connection-uri">
-                  {setup.spotify_redirect_uri}
-                </code>
+                <ConnectionAddress address={setup.spotify_redirect_uri ?? ""} />
               </li>
               <li>
                 In development mode, the app owner needs Spotify Premium. Add
@@ -186,10 +196,12 @@ export default function SpotifyConnection({
                   });
                   form.reset();
                   await onReload();
-                  if (alive.current)
+                  if (alive.current) {
                     setNotice(
-                      "Spotify app setup saved. Connect or reconnect your Spotify account above.",
+                      "Setup saved. Opening Spotify sign-in… If it fails, use Connect Spotify to retry.",
                     );
+                    await connect();
+                  }
                 });
               }}
             >
@@ -203,8 +215,18 @@ export default function SpotifyConnection({
                   maxLength={32}
                 />
               </label>
+              {error && setupOpen && (
+                <p className="error" role="alert">
+                  {error}
+                </p>
+              )}
+              {notice && setupOpen && (
+                <p className="connection-notice" role="status">
+                  {notice}
+                </p>
+              )}
               <button className="button dark" disabled={busy}>
-                {busy ? "Saving…" : "Save Spotify app setup"}
+                {busy ? "Connecting…" : "Save and sign in with Spotify"}
               </button>
             </form>
             <p className="small muted">

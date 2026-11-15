@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { PlugsConnected } from "@phosphor-icons/react";
 import { api } from "./api";
 import SpotifyConnection from "./SpotifyConnection";
+import ConnectionAddress from "./ConnectionAddress";
 import type { Integration } from "./types";
 
 interface Setup {
@@ -37,6 +38,9 @@ export default function Connections({
       : "",
   );
   const alive = useRef(true);
+  const googleSetup = useRef<HTMLDetailsElement>(null);
+  const [googleSetupOpen, setGoogleSetupOpen] = useState(false);
+  const googleForm = useRef<HTMLFormElement>(null);
 
   async function load() {
     const [connections, configuration] = await Promise.all([
@@ -107,12 +111,12 @@ export default function Connections({
         </h2>
       </div>
       <p className="muted">Connect the tools that already feel like home.</p>
-      {error && (
+      {error && !googleSetupOpen && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      {notice && (
+      {notice && !googleSetupOpen && (
         <p className="connection-notice" role="status">
           {notice}
         </p>
@@ -156,22 +160,24 @@ export default function Connections({
                 <div className="connection-actions">
                   <button
                     className="button secondary"
-                    disabled={
-                      busy ||
-                      !setup?.editable ||
-                      (item.id === "google" &&
-                        item.status !== "connected" &&
-                        !setup.google_client_configured)
-                    }
+                    disabled={busy || !setup?.editable}
                     aria-describedby={
                       item.id === "google" && item.status !== "connected"
                         ? "google-connection-help"
                         : undefined
                     }
                     onClick={() => {
-                      if (item.id === "google" && item.status !== "connected")
-                        void run(authorize);
-                      else
+                      if (item.id === "google" && item.status !== "connected") {
+                        if (setup?.google_client_configured)
+                          void run(authorize);
+                        else if (googleSetup.current) {
+                          googleSetup.current.open = true;
+                          googleSetup.current.querySelector("summary")?.focus();
+                          googleSetup.current.scrollIntoView({
+                            block: "start",
+                          });
+                        }
+                      } else
                         setEditing(
                           editing === item.id
                             ? null
@@ -223,7 +229,7 @@ export default function Connections({
                   ? "Connect your calendar from your personal workspace. Connections are unavailable in this demo."
                   : setup.google_client_configured
                     ? "Choose your Google account, then allow Luma to read your calendar. You sign in securely on Google’s own page."
-                    : "Google Calendar isn’t enabled for this Luma installation yet. Its operator needs to complete Developer setup below once. Then you can connect with your Google account."}
+                    : "First time? Connect Google will guide you through a one-time setup. After that, just sign in."}
               </p>
             )}
             {editing === item.id && setup && (
@@ -377,14 +383,18 @@ export default function Connections({
             />
           ))}
       {setup?.editable && items.some((item) => item.id === "google") && (
-        <details className="connection-developer">
-          <summary>Developer setup</summary>
+        <details
+          className="connection-developer"
+          ref={googleSetup}
+          onToggle={(event) => setGoogleSetupOpen(event.currentTarget.open)}
+        >
+          <summary>Google connection setup</summary>
           <div className="connection-setup">
-            <h3>Enable Google for this Luma installation</h3>
+            <h3>Connect your Google Calendar</h3>
             <p>
-              The app operator completes this once. Afterward, connecting a
-              calendar only requires signing in with Google and approving
-              access.
+              Google needs a one-time registration for this private Luma app.
+              Follow these steps once; future connections only need Google
+              sign-in.
             </p>
             <ol>
               <li>
@@ -416,17 +426,16 @@ export default function Connections({
                 Create an OAuth client with application type{" "}
                 <strong>Web application</strong>. Add this exact authorized
                 redirect URI:
-                <code className="connection-uri">
-                  {setup.google_redirect_uri}
-                </code>
+                <ConnectionAddress address={setup.google_redirect_uri} />
               </li>
               <li>
-                Save its client ID and secret below. Then use Connect Google
-                above to choose a Google account and approve read-only calendar
-                access.
+                Download the client’s JSON file and choose it below. Luma will
+                fill in the details for you. Then select Save and sign in with
+                Google.
               </li>
             </ol>
             <form
+              ref={googleForm}
               onSubmit={(event) => {
                 event.preventDefault();
                 const form = event.currentTarget;
@@ -440,17 +449,90 @@ export default function Connections({
                   });
                   form.reset();
                   await load();
-                  if (alive.current)
+                  if (alive.current) {
                     setNotice(
-                      "Google app setup saved. You can now connect or manage your Google account above.",
+                      "Setup saved. Opening Google sign-in… If it fails, use Connect Google to retry.",
                     );
+                    await authorize();
+                  }
                 });
               }}
             >
               <label>
+                Import Google setup file (.json)
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  disabled={busy}
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    if (!file) return;
+                    void run(async () => {
+                      if (file.size > 65536)
+                        throw new Error(
+                          "Choose the small JSON file downloaded from Google’s Web application client.",
+                        );
+                      let credentials;
+                      try {
+                        credentials = JSON.parse(await file.text())?.web;
+                      } catch {
+                        throw new Error(
+                          "This isn’t a valid Google setup file. Download the JSON file for a Web application client.",
+                        );
+                      }
+                      if (
+                        !credentials ||
+                        typeof credentials.client_id !== "string" ||
+                        !/^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$/.test(
+                          credentials.client_id,
+                        ) ||
+                        credentials.client_id.length > 500 ||
+                        typeof credentials.client_secret !== "string" ||
+                        !credentials.client_secret.trim() ||
+                        credentials.client_secret.length > 1000
+                      ) {
+                        throw new Error(
+                          "Choose a Google Web application client JSON file, not a Desktop app or service account file.",
+                        );
+                      }
+                      if (
+                        !Array.isArray(credentials.redirect_uris) ||
+                        !credentials.redirect_uris.includes(
+                          setup.google_redirect_uri,
+                        )
+                      ) {
+                        throw new Error(
+                          "Add the callback address shown above to this Google client, then download its JSON file again.",
+                        );
+                      }
+                      if (!alive.current || !googleForm.current) return;
+                      (
+                        googleForm.current.elements.namedItem(
+                          "client_id",
+                        ) as HTMLInputElement
+                      ).value = credentials.client_id;
+                      (
+                        googleForm.current.elements.namedItem(
+                          "client_secret",
+                        ) as HTMLInputElement
+                      ).value = credentials.client_secret;
+                      setNotice(
+                        "Details imported. Select Save and sign in with Google to continue.",
+                      );
+                    });
+                  }}
+                />
+                <small>
+                  The file fills the fields below. Nothing is saved until you
+                  continue. You can also enter the details manually.
+                </small>
+              </label>
+              <label>
                 Google client ID
                 <input
                   name="client_id"
+                  disabled={busy}
                   required
                   autoComplete="off"
                   placeholder="…apps.googleusercontent.com"
@@ -460,22 +542,36 @@ export default function Connections({
                 Google client secret
                 <input
                   name="client_secret"
+                  disabled={busy}
                   type="password"
                   required
                   autoComplete="new-password"
                 />
               </label>
-              <label>
-                Calendar ID
-                <input
-                  name="calendar_id"
-                  defaultValue={setup.google_calendar_id}
-                  autoComplete="off"
-                />
-                <small>Leave “primary” to use your main calendar.</small>
-              </label>
+              <details>
+                <summary>Use a different calendar</summary>
+                <label>
+                  Calendar ID
+                  <input
+                    name="calendar_id"
+                    defaultValue={setup.google_calendar_id}
+                    autoComplete="off"
+                  />
+                  <small>Your main calendar is selected by default.</small>
+                </label>
+              </details>
+              {error && googleSetupOpen && (
+                <p className="error" role="alert">
+                  {error}
+                </p>
+              )}
+              {notice && googleSetupOpen && (
+                <p className="connection-notice" role="status">
+                  {notice}
+                </p>
+              )}
               <button className="button dark" disabled={busy}>
-                {busy ? "Saving…" : "Save Google app setup"}
+                {busy ? "Connecting…" : "Save and sign in with Google"}
               </button>
             </form>
 
