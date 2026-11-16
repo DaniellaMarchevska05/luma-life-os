@@ -39,7 +39,7 @@ Open **http://localhost:8080**. See [deployment and operations](docs/DEPLOYMENT.
 | My bookshelf     | Preview custom cover/text colors, update reading progress, and manage a yearly goal                              |
 | Movement & body  | Log workouts and waist, hips, and glutes measurements; see progress charts                                       |
 | Little rituals   | Create habits, record daily check-ins, and see consistency over time                                             |
-| Thought board    | Arrange smaller notes freely; choose shapes/sizes, format text, insert emojis, preview, zoom and find every note                |
+| Thought board    | Arrange smaller notes freely; choose shapes/sizes, format text, search emojis by category and skin tone, preview, zoom and find every note                |
 | My wishlist      | Organize categories and saved links; expand relevant pictured sample finds for each wish                         |
 | Ask Luma         | Ask about saved information and request validated application actions; approve consequential changes             |
 | Settings         | Edit your profile, connect Google/Notion/Spotify, and manage account access                                  |
