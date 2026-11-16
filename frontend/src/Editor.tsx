@@ -11,34 +11,9 @@ import type { Collection, Item, Profile, Sticker } from "./types";
 import { localDate, safeUrl } from "./api";
 import BookCover from "./BookCover";
 import NotePaper from "./NotePaper";
+import EmojiPicker from "./EmojiPicker";
 import { resolveColor } from "./colors";
 
-const noteEmojis = [
-  ["😊", "Smile"],
-  ["🥰", "Love"],
-  ["😂", "Laughter"],
-  ["🥹", "Touched"],
-  ["😌", "Calm"],
-  ["🥳", "Celebrate"],
-  ["❤️", "Red heart"],
-  ["🩷", "Pink heart"],
-  ["✨", "Sparkles"],
-  ["⭐", "Star"],
-  ["🌙", "Moon"],
-  ["☀️", "Sun"],
-  ["🌷", "Tulip"],
-  ["🌸", "Blossom"],
-  ["🌿", "Leaves"],
-  ["🦋", "Butterfly"],
-  ["🎀", "Ribbon"],
-  ["☕", "Coffee"],
-  ["📚", "Books"],
-  ["🎵", "Music"],
-  ["💡", "Idea"],
-  ["✅", "Check mark"],
-  ["📌", "Pin"],
-  ["🎯", "Goal"],
-] as const;
 type Field = {
   key: string;
   label: string;
@@ -499,28 +474,14 @@ export default function Editor({
                           <Smiley size={16} /> Emojis
                         </button>
                         {emojiOpen && (
-                          <div
-                            id="note-emoji-picker"
-                            className="note-emoji-picker"
-                            role="group"
-                            aria-label="Choose an emoji"
-                          >
-                            {noteEmojis.map(([emoji, label]) => (
-                              <button
-                                key={label}
-                                type="button"
-                                disabled={busy}
-                                aria-label={`Insert ${label.toLowerCase()} emoji`}
-                                title={label}
-                                onPointerDown={(event) =>
-                                  event.preventDefault()
-                                }
-                                onClick={() => insertEmoji(emoji)}
-                              >
-                                <span aria-hidden="true">{emoji}</span>
-                              </button>
-                            ))}
-                          </div>
+                          <EmojiPicker
+                            disabled={busy}
+                            onSelect={insertEmoji}
+                            onClose={() => {
+                              setEmojiOpen(false);
+                              noteInput.current?.focus();
+                            }}
+                          />
                         )}
                       </div>
                     )}

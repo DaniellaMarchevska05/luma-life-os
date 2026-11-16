@@ -929,29 +929,43 @@ test("sticker emojis insert at the selection, preview, persist, and cancel safel
   await picker.click();
   await expect(picker).toHaveAttribute("aria-expanded", "true");
   const choices = page.getByRole("group", { name: "Choose an emoji" });
-  await expect(choices.getByRole("button")).toHaveCount(24);
+  await expect(choices.locator(".note-emoji-grid button")).toHaveCount(80);
+  await choices.getByLabel("Search emojis").fill("coffee");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
   );
-  const target = choices.getByRole("button", { name: "Insert coffee emoji" });
+  const target = choices.getByRole("button", {
+    name: "Insert hot beverage emoji",
+  });
   const bounds = await target.boundingBox();
   expect(bounds!.width).toBeGreaterThanOrEqual(44);
   expect(bounds!.height).toBeGreaterThanOrEqual(44);
   await target.click();
-  await expect(body).toHaveValue("Take a ☕ today");
+  await expect(body).toHaveValue("Take a ☕️ today");
   await expect(body).toBeFocused();
   await expect(page.locator(".note-preview .note-content")).toHaveText(
-    "Take a ☕ today",
+    "Take a ☕️ today",
   );
   await picker.focus();
   await picker.press("Enter");
-  await page.getByRole("button", { name: "Insert sparkles emoji" }).focus();
+  await choices.getByLabel("Search emojis").fill("sparkles");
+  await page
+    .getByRole("button", { name: "Insert sparkles emoji", exact: true })
+    .focus();
   await page.keyboard.press("Enter");
-  await expect(body).toHaveValue("Take a ☕✨ today");
+  await expect(body).toHaveValue("Take a ☕️✨️ today");
   await picker.click();
-  await page.getByRole("button", { name: "Insert smile emoji" }).click();
+  await choices
+    .getByLabel("Search emojis")
+    .fill("smiling face with smiling eyes");
+  await page
+    .getByRole("button", {
+      name: "Insert smiling face with smiling eyes emoji",
+      exact: true,
+    })
+    .click();
   await body.press("!");
-  await expect(body).toHaveValue("Take a ☕✨😊! today");
+  await expect(body).toHaveValue("Take a ☕️✨️😊! today");
   await picker.click();
   await page.keyboard.press("Escape");
   await expect(picker).toHaveAttribute("aria-expanded", "false");
@@ -961,19 +975,122 @@ test("sticker emojis insert at the selection, preview, persist, and cancel safel
   const note = state.stickers.find(
     (item: { title: string }) => item.title === "E2E Emoji thought",
   );
-  expect(note.content).toBe("Take a ☕✨😊! today");
+  expect(note.content).toBe("Take a ☕️✨️😊! today");
   await page.reload();
   await navigate(page, "Thought board");
   await page.getByLabel("Find a note", { exact: true }).selectOption(note.id);
   await page
     .getByRole("button", { name: "Edit note E2E Emoji thought", exact: true })
     .click();
-  await expect(body).toHaveValue("Take a ☕✨😊! today");
+  await expect(body).toHaveValue("Take a ☕️✨️😊! today");
   await picker.click();
-  await page.getByRole("button", { name: "Insert red heart emoji" }).click();
+  await choices.getByLabel("Search emojis").fill("red heart");
+  await page
+    .getByRole("button", { name: "Insert red heart emoji", exact: true })
+    .click();
   await page.getByRole("button", { name: "Close editor", exact: true }).click();
   const after = await (await request.get("/api/state")).json();
   expect(
     after.stickers.find((item: { id: string }) => item.id === note.id).content,
-  ).toBe("Take a ☕✨😊! today");
+  ).toBe("Take a ☕️✨️😊! today");
+});
+
+test("full sticker emoji library supports categories, paging, search and skin tones", async ({
+  page,
+}) => {
+  await navigate(page, "Thought board");
+  await page
+    .getByRole("button", { name: "Add note", exact: true })
+    .first()
+    .click();
+  await page.getByLabel("Title", { exact: true }).fill("E2E Emoji library");
+  const body = page.getByLabel("Your thoughts");
+  await body.fill("Nice ");
+  const toggle = page.getByRole("button", { name: "Emojis", exact: true });
+  await toggle.click();
+  const picker = page.getByRole("group", { name: "Choose an emoji" });
+  await expect(picker.locator(".emoji-picker-count")).toContainText(
+    /of 1,[0-9]{3} emojis/,
+  );
+  await picker.getByRole("button", { name: "Next emojis" }).click();
+  await expect(picker.locator(".emoji-picker-count")).toContainText("81–160");
+  await picker
+    .getByRole("combobox", { name: "Category", exact: true })
+    .selectOption("9");
+  await picker.getByLabel("Search emojis").fill("Czechia");
+  await expect(
+    picker.getByRole("button", {
+      name: "Insert flag: Czechia emoji",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await picker.getByLabel("Search emojis").press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(body).toHaveValue("Nice ");
+  await picker.getByLabel("Search emojis").fill("nothingmatchesxyz");
+  await expect(picker.getByRole("status")).toContainText("No emojis found");
+  await picker
+    .getByRole("combobox", { name: "Category", exact: true })
+    .selectOption("all");
+  await picker.getByLabel("Search emojis").fill("thumbs up");
+  await picker
+    .getByRole("combobox", { name: "Skin tone", exact: true })
+    .selectOption("3");
+  await picker
+    .getByRole("button", {
+      name: "Insert thumbs up: medium skin tone emoji",
+      exact: true,
+    })
+    .click();
+  await body.press("!");
+  await expect(body).toHaveValue("Nice 👍🏽!");
+  await toggle.click();
+  await picker
+    .getByRole("combobox", { name: "Skin tone", exact: true })
+    .selectOption("all");
+  await expect(picker.locator(".emoji-picker-count")).toContainText(
+    /of 3,[0-9]{3} emojis/,
+  );
+  await picker
+    .getByLabel("Search emojis")
+    .fill("handshake light skin tone dark skin tone");
+  await picker
+    .getByRole("button", {
+      name: "Insert handshake: light skin tone, dark skin tone emoji",
+      exact: true,
+    })
+    .click();
+  await expect(body).toHaveValue("Nice 👍🏽!🫱🏻‍🫲🏿");
+  await toggle.click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Close editor", exact: true }).click();
+});
+
+test("emoji data loads only on demand and can retry a failed local fetch", async ({
+  page,
+}) => {
+  let fetches = 0;
+  let unavailable = true;
+  await page.route(/compact[^/]*\.json(?:\?.*)?$/, async (route) => {
+    if (route.request().resourceType() !== "fetch") return route.continue();
+    fetches++;
+    if (unavailable) return route.fulfill({ status: 503, body: "Unavailable" });
+    return route.continue();
+  });
+  await page.reload();
+  await navigate(page, "Thought board");
+  await page
+    .getByRole("button", { name: "Add note", exact: true })
+    .first()
+    .click();
+  expect(fetches).toBe(0);
+  await page.getByRole("button", { name: "Emojis", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Couldn’t load emojis");
+  unavailable = false;
+  const failedFetches = fetches;
+  await page.getByRole("button", { name: "Retry emojis" }).click();
+  await expect(page.locator(".note-emoji-grid button")).toHaveCount(80);
+  expect(fetches).toBeGreaterThan(failedFetches);
+  await page.getByRole("button", { name: "Close editor", exact: true }).click();
 });

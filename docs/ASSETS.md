@@ -1,5 +1,7 @@
 # Asset credits
 
+- [Emojibase](https://emojibase.dev/): MIT-licensed English Unicode 16 emoji data from `emojibase-data` 16.x, served locally on demand. This avoids newer Unicode 18 glyphs that showed missing-character boxes on the tested Mac. The [bundled license](../frontend/public/licenses/emojibase.txt) retains the copyright and permission notice. Emojis use device-native glyphs; available glyph shapes depend on the operating system. No third-party image or emoji CDN is used.
+
 - `frontend/public/art/spotify-logo.svg`: unmodified black full Spotify logo from Spotify's [official brand asset archive](https://developer.spotify.com/images/guidelines/design/2024-spotify-full-logo.zip), used to attribute the Spotify integration under its [design guidelines](https://developer.spotify.com/documentation/design). Album artwork is displayed directly from Spotify's image CDN without cropping or overlays; it is not bundled with Luma. Browser-test artwork is a synthetic fixture.
 
 - [Manrope / Fontsource](https://fontsource.org/fonts/manrope): SIL Open Font License 1.1. Self-hosted npm package `@fontsource/manrope`.

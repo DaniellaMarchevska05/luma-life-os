@@ -364,13 +364,12 @@
 }
 .note-emoji-picker {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
-  gap: 4px;
+  gap: 8px;
   flex-basis: 100%;
   min-width: 0;
   padding-block: 8px;
 }
-.format-toolbar .note-emoji-picker button {
+.format-toolbar .note-emoji-grid button {
   justify-content: center;
   min-height: 44px;
   padding: 4px;
@@ -378,6 +377,43 @@
     "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   font-size: 24px;
   line-height: 1;
+}
+.note-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 4px;
+  max-height: min(240px, 35dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  min-width: 0;
+}
+.emoji-picker-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 8px;
+}
+.emoji-picker-filters label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.emoji-picker-filters select {
+  width: 100%;
+  min-width: 0;
+}
+.emoji-picker-count {
+  font-size: 12px;
+  color: var(--muted);
+}
+.emoji-picker-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+.format-toolbar .emoji-picker-pages button {
+  min-height: 44px;
 }
 .wishlist-view {
   display: grid;
