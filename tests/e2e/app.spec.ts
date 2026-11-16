@@ -406,9 +406,7 @@ test("wishlist recommendations keep sample and external availability claims expl
     .fill("E2E Secondhand cardigan");
   await page.getByLabel("What should Luma look for?").fill("wool cardigan");
   await page.getByLabel("Budget (EUR)").fill("48");
-  await page
-    .getByRole("combobox", { name: "Category", exact: true })
-    .fill("Clothing");
+  await page.getByLabel("Category", { exact: true }).fill("Clothing");
   await save(page);
   const wish = page.locator(".wish-card").filter({
     has: page.getByRole("heading", {
@@ -765,9 +763,7 @@ test("saved wishlist links and categories have separate relevant expandable pict
     await page.getByRole("button", { name: "Add wish", exact: true }).click();
     await page.getByLabel("Item", { exact: true }).fill(item.title);
     await page.getByLabel("What should Luma look for?").fill(item.query);
-    await page
-      .getByRole("combobox", { name: "Category", exact: true })
-      .fill("Seasonal home");
+    await page.getByLabel("Category", { exact: true }).fill("Seasonal home");
     await page
       .getByRole("textbox", { name: /^Saved link/ })
       .fill(`https://example.com/${item.index}`);
