@@ -907,3 +907,73 @@ test("fit all notes includes notes far below the initial canvas", async ({
     )
     .toBe(true);
 });
+
+test("sticker emojis insert at the selection, preview, persist, and cancel safely on mobile", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  await navigate(page, "Thought board");
+  await page
+    .getByRole("button", { name: "Add note", exact: true })
+    .first()
+    .click();
+  await page.getByLabel("Title", { exact: true }).fill("E2E Emoji thought");
+  const body = page.getByLabel("Your thoughts");
+  await body.fill("Take a break today");
+  await body.evaluate((element: HTMLTextAreaElement) => {
+    element.focus();
+    element.setSelectionRange(7, 12);
+  });
+  const picker = page.getByRole("button", { name: "Emojis", exact: true });
+  await picker.click();
+  await expect(picker).toHaveAttribute("aria-expanded", "true");
+  const choices = page.getByRole("group", { name: "Choose an emoji" });
+  await expect(choices.getByRole("button")).toHaveCount(24);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  const target = choices.getByRole("button", { name: "Insert coffee emoji" });
+  const bounds = await target.boundingBox();
+  expect(bounds!.width).toBeGreaterThanOrEqual(44);
+  expect(bounds!.height).toBeGreaterThanOrEqual(44);
+  await target.click();
+  await expect(body).toHaveValue("Take a ☕ today");
+  await expect(body).toBeFocused();
+  await expect(page.locator(".note-preview .note-content")).toHaveText(
+    "Take a ☕ today",
+  );
+  await picker.focus();
+  await picker.press("Enter");
+  await page.getByRole("button", { name: "Insert sparkles emoji" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(body).toHaveValue("Take a ☕✨ today");
+  await picker.click();
+  await page.getByRole("button", { name: "Insert smile emoji" }).click();
+  await body.press("!");
+  await expect(body).toHaveValue("Take a ☕✨😊! today");
+  await picker.click();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await save(page);
+  const state = await (await request.get("/api/state")).json();
+  const note = state.stickers.find(
+    (item: { title: string }) => item.title === "E2E Emoji thought",
+  );
+  expect(note.content).toBe("Take a ☕✨😊! today");
+  await page.reload();
+  await navigate(page, "Thought board");
+  await page.getByLabel("Find a note", { exact: true }).selectOption(note.id);
+  await page
+    .getByRole("button", { name: "Edit note E2E Emoji thought", exact: true })
+    .click();
+  await expect(body).toHaveValue("Take a ☕✨😊! today");
+  await picker.click();
+  await page.getByRole("button", { name: "Insert red heart emoji" }).click();
+  await page.getByRole("button", { name: "Close editor", exact: true }).click();
+  const after = await (await request.get("/api/state")).json();
+  expect(
+    after.stickers.find((item: { id: string }) => item.id === note.id).content,
+  ).toBe("Take a ☕✨😊! today");
+});

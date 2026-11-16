@@ -1,10 +1,44 @@
-import { useEffect, useRef, useState } from "react";
-import { X, Trash, TextB, TextItalic, Code } from "@phosphor-icons/react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  X,
+  Trash,
+  TextB,
+  TextItalic,
+  Code,
+  Smiley,
+} from "@phosphor-icons/react";
 import type { Collection, Item, Profile, Sticker } from "./types";
 import { localDate, safeUrl } from "./api";
 import BookCover from "./BookCover";
 import NotePaper from "./NotePaper";
 import { resolveColor } from "./colors";
+
+const noteEmojis = [
+  ["😊", "Smile"],
+  ["🥰", "Love"],
+  ["😂", "Laughter"],
+  ["🥹", "Touched"],
+  ["😌", "Calm"],
+  ["🥳", "Celebrate"],
+  ["❤️", "Red heart"],
+  ["🩷", "Pink heart"],
+  ["✨", "Sparkles"],
+  ["⭐", "Star"],
+  ["🌙", "Moon"],
+  ["☀️", "Sun"],
+  ["🌷", "Tulip"],
+  ["🌸", "Blossom"],
+  ["🌿", "Leaves"],
+  ["🦋", "Butterfly"],
+  ["🎀", "Ribbon"],
+  ["☕", "Coffee"],
+  ["📚", "Books"],
+  ["🎵", "Music"],
+  ["💡", "Idea"],
+  ["✅", "Check mark"],
+  ["📌", "Pin"],
+  ["🎯", "Goal"],
+] as const;
 type Field = {
   key: string;
   label: string;
@@ -217,6 +251,7 @@ export default function Editor({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const noteInput = useRef<HTMLTextAreaElement>(null);
+  const emojiCaret = useRef<number | null>(null);
   const mutationKey = useRef(crypto.randomUUID());
   const [values, setValues] = useState<Record<string, unknown>>(() => ({
     ...defaults()[request.collection],
@@ -242,6 +277,16 @@ export default function Editor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  useLayoutEffect(() => {
+    const textarea = noteInput.current;
+    const caret = emojiCaret.current;
+    if (textarea && caret !== null) {
+      textarea.focus();
+      textarea.setSelectionRange(caret, caret);
+      emojiCaret.current = null;
+    }
+  }, [values]);
   useEffect(() => {
     dialog.current?.showModal();
     const node = dialog.current;
@@ -318,6 +363,19 @@ export default function Editor({
       );
     });
   }
+  function insertEmoji(emoji: string) {
+    const textarea = noteInput.current;
+    if (!textarea || busy) return;
+    const text = String(values.content ?? "");
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    emojiCaret.current = start + emoji.length;
+    setValues((current) => ({
+      ...current,
+      content: text.slice(0, start) + emoji + text.slice(end),
+    }));
+    setEmojiOpen(false);
+  }
   const previewNote: Sticker = {
     id: "preview",
     title: String(values.title || "A note to yourself"),
@@ -344,7 +402,11 @@ export default function Editor({
       className="editor"
       aria-labelledby="editor-title"
       onCancel={(event) => {
-        if (busy) event.preventDefault();
+        if (emojiOpen) {
+          event.preventDefault();
+          setEmojiOpen(false);
+          noteInput.current?.focus();
+        } else if (busy) event.preventDefault();
         else onClose();
       }}
       onClick={(e) => {
@@ -426,6 +488,40 @@ export default function Editor({
                             {label}
                           </button>
                         ))}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-expanded={emojiOpen}
+                          aria-controls="note-emoji-picker"
+                          onPointerDown={(event) => event.preventDefault()}
+                          onClick={() => setEmojiOpen((open) => !open)}
+                        >
+                          <Smiley size={16} /> Emojis
+                        </button>
+                        {emojiOpen && (
+                          <div
+                            id="note-emoji-picker"
+                            className="note-emoji-picker"
+                            role="group"
+                            aria-label="Choose an emoji"
+                          >
+                            {noteEmojis.map(([emoji, label]) => (
+                              <button
+                                key={label}
+                                type="button"
+                                disabled={busy}
+                                aria-label={`Insert ${label.toLowerCase()} emoji`}
+                                title={label}
+                                onPointerDown={(event) =>
+                                  event.preventDefault()
+                                }
+                                onClick={() => insertEmoji(emoji)}
+                              >
+                                <span aria-hidden="true">{emoji}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
                     <textarea
