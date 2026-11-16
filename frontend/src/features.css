@@ -362,6 +362,23 @@
 .format-toolbar button:hover {
   background: #efd5e2;
 }
+.note-emoji-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+  gap: 4px;
+  flex-basis: 100%;
+  min-width: 0;
+  padding-block: 8px;
+}
+.format-toolbar .note-emoji-picker button {
+  justify-content: center;
+  min-height: 44px;
+  padding: 4px;
+  font-family:
+    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 24px;
+  line-height: 1;
+}
 .wishlist-view {
   display: grid;
   gap: 32px;
