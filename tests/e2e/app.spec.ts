@@ -1045,6 +1045,9 @@ test("full sticker emoji library supports categories, paging, search and skin to
   await body.press("!");
   await expect(body).toHaveValue("Nice 👍🏽!");
   await toggle.click();
+  await expect(
+    picker.getByRole("combobox", { name: "Skin tone", exact: true }),
+  ).toHaveValue("3");
   await picker
     .getByRole("combobox", { name: "Skin tone", exact: true })
     .selectOption("all");

@@ -60,10 +60,14 @@ function choicesFrom(data: CompactEmoji[]): Choice[] {
 
 export default function EmojiPicker({
   disabled,
+  tone,
+  onToneChange,
   onSelect,
   onClose,
 }: {
   disabled: boolean;
+  tone: string;
+  onToneChange: (tone: string) => void;
   onSelect: (emoji: string) => void;
   onClose: () => void;
 }) {
@@ -72,7 +76,6 @@ export default function EmojiPicker({
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
-  const [tone, setTone] = useState("default");
   const [page, setPage] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -163,7 +166,7 @@ export default function EmojiPicker({
             disabled={disabled}
             value={tone}
             onChange={(event) => {
-              setTone(event.target.value);
+              onToneChange(event.target.value);
               resetPage();
             }}
           >

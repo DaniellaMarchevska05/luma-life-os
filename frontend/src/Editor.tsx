@@ -253,6 +253,7 @@ export default function Editor({
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [emojiTone, setEmojiTone] = useState("default");
   useLayoutEffect(() => {
     const textarea = noteInput.current;
     const caret = emojiCaret.current;
@@ -475,6 +476,8 @@ export default function Editor({
                         </button>
                         {emojiOpen && (
                           <EmojiPicker
+                            tone={emojiTone}
+                            onToneChange={setEmojiTone}
                             disabled={busy}
                             onSelect={insertEmoji}
                             onClose={() => {
