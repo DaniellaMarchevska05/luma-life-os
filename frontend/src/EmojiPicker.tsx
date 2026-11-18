@@ -62,20 +62,26 @@ export default function EmojiPicker({
   disabled,
   tone,
   onToneChange,
+  query,
+  onQueryChange,
+  category,
+  onCategoryChange,
   onSelect,
   onClose,
 }: {
   disabled: boolean;
   tone: string;
   onToneChange: (tone: string) => void;
+  query: string;
+  onQueryChange: (query: string) => void;
+  category: string;
+  onCategoryChange: (category: string) => void;
   onSelect: (emoji: string) => void;
   onClose: () => void;
 }) {
   const [choices, setChoices] = useState<Choice[]>([]);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("all");
   const [page, setPage] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -137,7 +143,7 @@ export default function EmojiPicker({
           if (event.key === "Enter") event.preventDefault();
         }}
         onChange={(event) => {
-          setQuery(event.target.value);
+          onQueryChange(event.target.value);
           resetPage();
         }}
       />
@@ -148,7 +154,7 @@ export default function EmojiPicker({
             disabled={disabled}
             value={category}
             onChange={(event) => {
-              setCategory(event.target.value);
+              onCategoryChange(event.target.value);
               resetPage();
             }}
           >

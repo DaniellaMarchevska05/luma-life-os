@@ -1034,6 +1034,9 @@ test("full sticker emoji library supports categories, paging, search and skin to
     .selectOption("all");
   await picker.getByLabel("Search emojis").fill("thumbs up");
   await picker
+    .getByRole("combobox", { name: "Category", exact: true })
+    .selectOption("1");
+  await picker
     .getByRole("combobox", { name: "Skin tone", exact: true })
     .selectOption("3");
   await picker
@@ -1048,6 +1051,14 @@ test("full sticker emoji library supports categories, paging, search and skin to
   await expect(
     picker.getByRole("combobox", { name: "Skin tone", exact: true }),
   ).toHaveValue("3");
+  await expect(picker.getByLabel("Search emojis")).toHaveValue("thumbs up");
+  await expect(
+    picker.getByRole("combobox", { name: "Category", exact: true }),
+  ).toHaveValue("1");
+  await picker.getByLabel("Search emojis").fill("");
+  await picker
+    .getByRole("combobox", { name: "Category", exact: true })
+    .selectOption("all");
   await picker
     .getByRole("combobox", { name: "Skin tone", exact: true })
     .selectOption("all");
@@ -1065,8 +1076,24 @@ test("full sticker emoji library supports categories, paging, search and skin to
     .click();
   await expect(body).toHaveValue("Nice 👍🏽!🫱🏻‍🫲🏿");
   await toggle.click();
+  await picker
+    .getByRole("combobox", { name: "Category", exact: true })
+    .selectOption("1");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Close editor", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Add note", exact: true })
+    .first()
+    .click();
+  await toggle.click();
+  await expect(picker.getByLabel("Search emojis")).toHaveValue("");
+  await expect(
+    picker.getByRole("combobox", { name: "Category", exact: true }),
+  ).toHaveValue("all");
+  await expect(
+    picker.getByRole("combobox", { name: "Skin tone", exact: true }),
+  ).toHaveValue("default");
   await page.getByRole("button", { name: "Close editor", exact: true }).click();
 });
 
