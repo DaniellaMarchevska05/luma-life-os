@@ -392,9 +392,21 @@ export default function Editor({
       }}
     >
       <form
+        onKeyDown={(event) => {
+          if (
+            event.key === "Enter" &&
+            (event.metaKey || event.ctrlKey) &&
+            !event.nativeEvent.isComposing &&
+            !event.defaultPrevented
+          ) {
+            event.preventDefault();
+            if (!busy && !confirmDelete && !emojiOpen && !event.repeat)
+              event.currentTarget.requestSubmit();
+          }
+        }}
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          if (!busy) void submit();
         }}
       >
         <header>
@@ -672,7 +684,12 @@ export default function Editor({
           >
             Cancel
           </button>
-          <button className="button primary" disabled={busy}>
+          <button
+            className="button primary"
+            disabled={busy}
+            aria-keyshortcuts="Meta+Enter Control+Enter"
+            title="Save changes (⌘Enter / Ctrl+Enter)"
+          >
             {busy ? "Saving…" : "Save changes"}
           </button>
         </footer>
