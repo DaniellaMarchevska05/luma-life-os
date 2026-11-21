@@ -1124,3 +1124,47 @@ test("emoji data loads only on demand and can retry a failed local fetch", async
   expect(fetches).toBeGreaterThan(failedFetches);
   await page.getByRole("button", { name: "Close editor", exact: true }).click();
 });
+
+test("reset emoji filters restores all choices without changing the note", async ({
+  page,
+}) => {
+  await navigate(page, "Thought board");
+  await page
+    .getByRole("button", { name: "Add note", exact: true })
+    .first()
+    .click();
+  const body = page.getByLabel("Your thoughts");
+  await body.fill("Keep this draft");
+  await page.getByRole("button", { name: "Emojis", exact: true }).click();
+  const picker = page.getByRole("group", { name: "Choose an emoji" });
+  const reset = picker.getByRole("button", { name: "Reset emoji filters" });
+  await expect(reset).toHaveCount(0);
+  await picker
+    .getByRole("combobox", { name: "Category", exact: true })
+    .selectOption("9");
+  await picker
+    .getByRole("combobox", { name: "Skin tone", exact: true })
+    .selectOption("3");
+  await picker.getByLabel("Search emojis").fill("nothingmatchesxyz");
+  await expect(picker.getByRole("status")).toContainText("No emojis found");
+  await reset.click();
+  await expect(picker.getByLabel("Search emojis")).toBeFocused();
+  await expect(picker.getByLabel("Search emojis")).toHaveValue("");
+  await expect(
+    picker.getByRole("combobox", { name: "Category", exact: true }),
+  ).toHaveValue("all");
+  await expect(
+    picker.getByRole("combobox", { name: "Skin tone", exact: true }),
+  ).toHaveValue("default");
+  await expect(picker.getByRole("status")).toContainText("1–80 of");
+  await expect(reset).toHaveCount(0);
+  await expect(body).toHaveValue("Keep this draft");
+  await picker
+    .getByRole("combobox", { name: "Skin tone", exact: true })
+    .selectOption("all");
+  await picker.getByRole("button", { name: "Next emojis" }).click();
+  await expect(picker.getByRole("status")).toContainText("81–160");
+  await reset.click();
+  await expect(picker.getByRole("status")).toContainText("1–80 of");
+  await page.getByRole("button", { name: "Close editor", exact: true }).click();
+});

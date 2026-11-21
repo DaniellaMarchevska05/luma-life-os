@@ -84,6 +84,7 @@ export default function EmojiPicker({
   const [attempt, setAttempt] = useState(0);
   const [page, setPage] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     let alive = true;
     const controller = new AbortController();
@@ -132,6 +133,7 @@ export default function EmojiPicker({
     >
       <label htmlFor="note-emoji-search">Search emojis</label>
       <input
+        ref={searchInput}
         id="note-emoji-search"
         type="search"
         placeholder="Try coffee, cat, heart…"
@@ -186,6 +188,22 @@ export default function EmojiPicker({
           </select>
         </label>
       </div>
+      {(query !== "" || category !== "all" || tone !== "default") && (
+        <button
+          type="button"
+          className="emoji-picker-reset"
+          disabled={disabled}
+          onClick={() => {
+            onQueryChange("");
+            onCategoryChange("all");
+            onToneChange("default");
+            resetPage();
+            searchInput.current?.focus();
+          }}
+        >
+          Reset emoji filters
+        </button>
+      )}
       {error ? (
         <div role="alert">
           Couldn’t load emojis.{" "}
