@@ -415,6 +415,10 @@
 .format-toolbar .emoji-picker-pages button {
   min-height: 44px;
 }
+.format-toolbar .emoji-picker-reset {
+  justify-self: start;
+  min-height: 44px;
+}
 .wishlist-view {
   display: grid;
   gap: 32px;

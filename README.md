@@ -44,6 +44,8 @@ Open **http://localhost:8080**. See [deployment and operations](docs/DEPLOYMENT.
 | Ask Luma         | Ask about saved information and request validated application actions; approve consequential changes             |
 | Settings         | Edit your profile, connect Google/Notion/Spotify, and manage account access                                  |
 
+In an editor, press **⌘Enter** on Mac or **Ctrl+Enter** to save. Required fields still need to be complete; plain Enter in a note starts a new line.
+
 The [Chrome extension](extension/README.md) adds real navigation blocking, grouping duplicate website tabs, and a private focus journal. It runs independently of the web timer and does not transmit browsing history.
 
 ## AI and integrations

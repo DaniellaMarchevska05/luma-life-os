@@ -1124,3 +1124,100 @@ test("emoji data loads only on demand and can retry a failed local fetch", async
   expect(fetches).toBeGreaterThan(failedFetches);
   await page.getByRole("button", { name: "Close editor", exact: true }).click();
 });
+
+test("reset emoji filters restores all choices without changing the note", async ({
+  page,
+}) => {
+  await navigate(page, "Thought board");
+  await page
+    .getByRole("button", { name: "Add note", exact: true })
+    .first()
+    .click();
+  const body = page.getByLabel("Your thoughts");
+  await body.fill("Keep this draft");
+  await page.getByRole("button", { name: "Emojis", exact: true }).click();
+  const picker = page.getByRole("group", { name: "Choose an emoji" });
+  const reset = picker.getByRole("button", { name: "Reset emoji filters" });
+  await expect(reset).toHaveCount(0);
+  await picker
+    .getByRole("combobox", { name: "Category", exact: true })
+    .selectOption("9");
+  await picker
+    .getByRole("combobox", { name: "Skin tone", exact: true })
+    .selectOption("3");
+  await picker.getByLabel("Search emojis").fill("nothingmatchesxyz");
+  await expect(picker.getByRole("status")).toContainText("No emojis found");
+  await reset.click();
+  await expect(picker.getByLabel("Search emojis")).toBeFocused();
+  await expect(picker.getByLabel("Search emojis")).toHaveValue("");
+  await expect(
+    picker.getByRole("combobox", { name: "Category", exact: true }),
+  ).toHaveValue("all");
+  await expect(
+    picker.getByRole("combobox", { name: "Skin tone", exact: true }),
+  ).toHaveValue("default");
+  await expect(picker.getByRole("status")).toContainText("1–80 of");
+  await expect(reset).toHaveCount(0);
+  await expect(body).toHaveValue("Keep this draft");
+  await picker
+    .getByRole("combobox", { name: "Skin tone", exact: true })
+    .selectOption("all");
+  await picker.getByRole("button", { name: "Next emojis" }).click();
+  await expect(picker.getByRole("status")).toContainText("81–160");
+  await reset.click();
+  await expect(picker.getByRole("status")).toContainText("1–80 of");
+  await page.getByRole("button", { name: "Close editor", exact: true }).click();
+});
+
+test("editor save shortcuts respect validation, picker state and deletion confirmation", async ({
+  page,
+  request,
+}) => {
+  await navigate(page, "Thought board");
+  await page
+    .getByRole("button", { name: "Add note", exact: true })
+    .first()
+    .click();
+  const title = page.getByLabel("Title", { exact: true });
+  const body = page.getByLabel("Your thoughts");
+  await title.fill("");
+  await body.fill("First line");
+  await body.press("Meta+Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(
+    await title.evaluate(
+      (input: HTMLInputElement) => input.validity.valueMissing,
+    ),
+  ).toBe(true);
+  await title.fill("E2E Shortcut note");
+  await body.press("End");
+  await body.press("Enter");
+  await body.pressSequentially("Second line");
+  await expect(body).toHaveValue("First line\nSecond line");
+  await page.getByRole("button", { name: "Emojis", exact: true }).click();
+  await page.getByLabel("Search emojis").press("Meta+Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await body.press("Meta+Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const state = await (await request.get("/api/state")).json();
+  const note = state.stickers.find(
+    (item: { title: string }) => item.title === "E2E Shortcut note",
+  );
+  expect(note.content).toBe("First line\nSecond line");
+  await page.getByLabel("Find a note", { exact: true }).selectOption(note.id);
+  await page
+    .getByRole("button", { name: "Edit note E2E Shortcut note", exact: true })
+    .click();
+  await body.fill("Updated with keyboard");
+  await page.getByRole("button", { name: "Delete note", exact: true }).click();
+  await body.press("Control+Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Keep it", exact: true }).click();
+  await body.press("Control+Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const after = await (await request.get("/api/state")).json();
+  expect(
+    after.stickers.find((item: { id: string }) => item.id === note.id).content,
+  ).toBe("Updated with keyboard");
+});
