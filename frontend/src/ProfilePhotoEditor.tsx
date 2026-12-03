@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import ProfileAvatar from "./ProfileAvatar";
+import PhotoCropControl from "./PhotoCropControl";
 
-import { centeredCrop, clampPosition, cropPhoto, readPhoto } from "./photoCrop";
+import { centeredCrop, cropPhoto, readPhoto } from "./photoCrop";
 import type { PhotoCrop } from "./photoCrop";
 
 export default function ProfilePhotoEditor({
@@ -24,18 +25,12 @@ export default function ProfilePhotoEditor({
   const [preparing, setPreparing] = useState(false);
   const bitmap = useRef<ImageBitmap | null>(null);
   const [source, setSource] = useState<{
+    id: number;
     width: number;
     height: number;
     saved: boolean;
   } | null>(null);
   const [crop, setCrop] = useState<PhotoCrop>(centeredCrop);
-  const drag = useRef<{
-    id: number;
-    x: number;
-    y: number;
-    crop: PhotoCrop;
-    size: number;
-  } | null>(null);
   const [error, setError] = useState("");
   useEffect(
     () => () => {
@@ -58,8 +53,8 @@ export default function ProfilePhotoEditor({
       bitmap.current?.close();
       bitmap.current = next;
       next = null;
-      drag.current = null;
       setSource({
+        id: current,
         width: bitmap.current.width,
         height: bitmap.current.height,
         saved,
@@ -83,19 +78,20 @@ export default function ProfilePhotoEditor({
     }
   }
   function updateCrop(next: PhotoCrop) {
-    if (!bitmap.current || disabled || preparing) return;
+    if (!bitmap.current || disabled || preparing) return false;
     try {
       const preview = cropPhoto(bitmap.current, next);
       setCrop(next);
       onChange(preview);
       setError("");
+      return true;
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not adjust your photo.",
       );
+      return false;
     }
   }
-  const side = source ? Math.min(source.width, source.height) / crop.zoom : 0;
   return (
     <div
       className="profile-photo-editor"
@@ -180,7 +176,6 @@ export default function ProfilePhotoEditor({
               onClick={() => {
                 bitmap.current?.close();
                 bitmap.current = null;
-                drag.current = null;
                 setSource(null);
                 setCropOpen(false);
                 setCrop(centeredCrop);
@@ -209,138 +204,30 @@ export default function ProfilePhotoEditor({
           role="group"
           aria-label="Adjust photo crop"
         >
-          <div
-            className="photo-crop-preview"
-            role="img"
-            aria-label="Photo crop preview"
-            aria-describedby="photo-crop-help"
-            style={{ backgroundImage: `url("${photo}")` }}
-            onPointerDown={(event) => {
-              if (
-                disabled ||
-                preparing ||
-                !event.isPrimary ||
-                event.button !== 0
-              )
-                return;
-              event.preventDefault();
-              event.currentTarget.setPointerCapture(event.pointerId);
-              drag.current = {
-                id: event.pointerId,
-                x: event.clientX,
-                y: event.clientY,
-                crop,
-                size: event.currentTarget.clientWidth,
-              };
-            }}
-            onPointerMove={(event) => {
-              const start = drag.current;
-              if (!start || start.id !== event.pointerId) return;
-              const cropSide =
-                Math.min(source.width, source.height) / start.crop.zoom;
-              const move = (
-                delta: number,
-                dimension: number,
-                position: number,
-              ) =>
-                dimension > cropSide
-                  ? clampPosition(
-                      position -
-                        ((delta * cropSide) /
-                          start.size /
-                          (dimension - cropSide)) *
-                          100,
-                    )
-                  : 50;
-              updateCrop({
-                ...start.crop,
-                x: move(event.clientX - start.x, source.width, start.crop.x),
-                y: move(event.clientY - start.y, source.height, start.crop.y),
-              });
-            }}
-            onPointerUp={() => {
-              drag.current = null;
-            }}
-            onPointerCancel={() => {
-              drag.current = null;
-            }}
-            onLostPointerCapture={() => {
-              drag.current = null;
-            }}
+          <PhotoCropControl
+            key={source.id}
+            photo={photo}
+            source={source}
+            crop={crop}
+            disabled={disabled || preparing}
+            onChange={updateCrop}
           />
-          <div className="photo-crop-controls">
-            <p id="photo-crop-help" className="small muted">
-              Drag to reposition, or use the sliders.
+          <button
+            type="button"
+            className="button secondary"
+            disabled={disabled || preparing}
+            onClick={() => {
+              focusAdjust.current = true;
+              setCropOpen(false);
+            }}
+          >
+            Done cropping
+          </button>
+          {source.saved && (
+            <p className="small muted">
+              To include more of the original photo, choose it again.
             </p>
-            <label>
-              <span>Zoom · {crop.zoom.toFixed(2)}×</span>
-              <input
-                aria-label="Photo zoom"
-                autoFocus
-                type="range"
-                min="1"
-                max="3"
-                step="0.05"
-                value={crop.zoom}
-                disabled={disabled || preparing}
-                onChange={(event) =>
-                  updateCrop({ ...crop, zoom: Number(event.target.value) })
-                }
-              />
-            </label>
-            <label>
-              Horizontal position
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="1"
-                value={crop.x}
-                disabled={disabled || preparing || source.width <= side}
-                onChange={(event) =>
-                  updateCrop({ ...crop, x: Number(event.target.value) })
-                }
-              />
-            </label>
-            <label>
-              Vertical position
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="1"
-                value={crop.y}
-                disabled={disabled || preparing || source.height <= side}
-                onChange={(event) =>
-                  updateCrop({ ...crop, y: Number(event.target.value) })
-                }
-              />
-            </label>
-            <button
-              type="button"
-              className="text-button"
-              disabled={disabled || preparing}
-              onClick={() => updateCrop(centeredCrop)}
-            >
-              Reset crop
-            </button>
-            <button
-              type="button"
-              className="button secondary"
-              disabled={disabled || preparing}
-              onClick={() => {
-                focusAdjust.current = true;
-                setCropOpen(false);
-              }}
-            >
-              Done cropping
-            </button>
-            {source.saved && (
-              <p className="small muted">
-                To include more of the original photo, choose it again.
-              </p>
-            )}
-          </div>
+          )}
         </div>
       )}
     </div>

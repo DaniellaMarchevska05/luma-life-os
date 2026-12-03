@@ -44,7 +44,7 @@ Open **http://localhost:8080**. See [deployment and operations](docs/DEPLOYMENT.
 | Ask Luma         | Ask about saved information and request validated application actions; approve consequential changes                                       |
 | Settings         | Edit your profile, connect Google/Notion/Spotify, and manage account access                                                                |
 
-In **Settings → Edit profile**, choose a JPEG, PNG or WebP photo (up to 10 MB). Drag the circular preview to reposition your photo, or use the zoom and position sliders. Choose **Done cropping**, then **Save changes**. **Reset crop** restores the starting view. Use **Adjust crop** to refine a saved photo; choose the original file again to recover areas outside its saved crop. You can replace or remove it there; cancelling keeps your saved photo. Uploads are resized to a small avatar before saving.
+In **Settings → Edit profile**, choose a JPEG, PNG or WebP photo (up to 10 MB). Drag the photo directly to reposition it; pinch or scroll over it to zoom. Keyboard users can focus the photo and use arrow keys to move, plus/minus to zoom, and Home to reset. Choose **Done cropping**, then **Save changes**. Use **Adjust crop** to refine a saved photo; choose the original file again to recover areas outside its saved crop. You can replace or remove it there; cancelling keeps your saved photo. Uploads are resized to a small avatar before saving.
 
 In an editor, press **⌘Enter** on Mac or **Ctrl+Enter** to save. Required fields still need to be complete; plain Enter in a note starts a new line.
 

@@ -44,3 +44,34 @@ export function cropPhoto(bitmap: ImageBitmap, crop: PhotoCrop): string {
   }
   throw new Error("This image is too detailed. Try a smaller photo.");
 }
+
+export type CropPoint = { x: number; y: number };
+
+// Keep the same source pixel under the finger/cursor as the image moves or scales.
+export function transformCrop(
+  crop: PhotoCrop,
+  source: { width: number; height: number },
+  requestedZoom: number,
+  from: CropPoint,
+  to: CropPoint,
+): PhotoCrop {
+  const zoom = Math.max(1, Math.min(3, requestedZoom));
+  const originalSide = Math.min(source.width, source.height) / crop.zoom;
+  const side = Math.min(source.width, source.height) / zoom;
+  const position = (
+    dimension: number,
+    previous: number,
+    start: number,
+    finish: number,
+  ) => {
+    if (dimension <= side) return 50;
+    const anchor =
+      ((dimension - originalSide) * previous) / 100 + start * originalSide;
+    return clampPosition(((anchor - finish * side) / (dimension - side)) * 100);
+  };
+  return {
+    zoom,
+    x: position(source.width, crop.x, from.x, to.x),
+    y: position(source.height, crop.y, from.y, to.y),
+  };
+}
