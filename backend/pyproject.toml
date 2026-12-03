@@ -16,6 +16,7 @@ dependencies = [
   "websockets>=15",
   "langfuse>=3.0",
   "alembic>=1.14",
+  "pillow>=13.0.0",
 ]
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.25", "ruff>=0.9", "mypy>=1.14", "pip-audit>=2.7"]

@@ -1308,3 +1308,270 @@ test("timer duration errors identify invalid fields and recover after correction
   await expect(rest).toHaveAttribute("aria-invalid", "false");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+async function profilePhotoFile(page: Page, color = "#b67b93") {
+  const data = await page.evaluate((fill) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 600;
+    canvas.height = 400;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = fill;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#ffffff";
+    context.fillRect(250, 150, 100, 100);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }, color);
+  return {
+    name: "profile.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(data, "base64"),
+  };
+}
+
+test("profile photos preview, persist, replace and remove only when saved", async ({
+  page,
+  request,
+}) => {
+  const original = (await (await request.get("/api/state")).json()).profile;
+  try {
+    await page
+      .getByRole("button", { name: "Open profile settings", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Edit profile", exact: true })
+      .click();
+    const input = page.getByLabel("Choose profile photo", { exact: true });
+    const preview = page.locator(".profile-photo-editor img");
+    const file = await profilePhotoFile(page);
+    await input.setInputFiles(file);
+    await expect(preview).toBeVisible();
+    expect((await (await request.get("/api/state")).json()).profile.photo).toBe(
+      original.photo,
+    );
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    expect((await (await request.get("/api/state")).json()).profile.photo).toBe(
+      original.photo,
+    );
+    await page
+      .getByRole("button", { name: "Edit profile", exact: true })
+      .click();
+    await input.setInputFiles(file);
+    await expect(preview).toBeVisible();
+    await save(page);
+    const savedPhoto = (await (await request.get("/api/state")).json()).profile
+      .photo;
+    expect(savedPhoto).toMatch(/^data:image\/jpeg;base64,/);
+    expect(savedPhoto.length).toBeLessThanOrEqual(80000);
+    await page.reload();
+    await page
+      .getByRole("button", { name: "Open profile settings", exact: true })
+      .click();
+    await expect(page.locator(".avatar .profile-photo")).toHaveCount(3);
+    const avatarSizes = await page
+      .locator(".avatar .profile-photo")
+      .evaluateAll((images) =>
+        images.map((image) => {
+          const rect = image.getBoundingClientRect();
+          return [rect.width, rect.height];
+        }),
+      );
+    for (const [width, height] of avatarSizes)
+      expect(Math.abs(width - height)).toBeLessThan(1);
+
+    expect(
+      await page
+        .locator(".profile-detail img")
+        .evaluate((image: HTMLImageElement) => [
+          image.naturalWidth,
+          image.naturalHeight,
+        ]),
+    ).toEqual([256, 256]);
+    await page
+      .getByRole("button", { name: "Edit profile", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Remove photo", exact: true })
+      .click();
+    await expect(preview).toHaveCount(0);
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.locator(".profile-detail img")).toHaveAttribute(
+      "src",
+      savedPhoto,
+    );
+    await page
+      .getByRole("button", { name: "Edit profile", exact: true })
+      .click();
+    await input.setInputFiles(await profilePhotoFile(page, "#9ba69c"));
+    await expect(preview).not.toHaveAttribute("src", savedPhoto);
+    await save(page);
+    const replaced = (await (await request.get("/api/state")).json()).profile
+      .photo;
+    expect(replaced).not.toBe(savedPhoto);
+    await page
+      .getByRole("button", { name: "Edit profile", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Remove photo", exact: true })
+      .click();
+    await save(page);
+    await page.reload();
+    await page
+      .getByRole("button", { name: "Open profile settings", exact: true })
+      .click();
+    await expect(page.locator(".avatar .profile-photo")).toHaveCount(0);
+    expect(
+      (await (await request.get("/api/state")).json()).profile.photo,
+    ).toBeNull();
+  } finally {
+    await request.patch("/api/profile", { data: original });
+  }
+});
+
+test("invalid profile photo files leave the draft intact and allow another selection", async ({
+  page,
+}) => {
+  await page
+    .getByRole("button", { name: "Open profile settings", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Edit profile", exact: true }).click();
+  await page.getByLabel("Your name", { exact: true }).fill("A draft name");
+  const input = page.getByLabel("Choose profile photo", { exact: true });
+  await input.setInputFiles(await profilePhotoFile(page));
+  const preview = page.locator(".profile-photo-editor img");
+  await expect(preview).toBeVisible();
+  const photo = await preview.getAttribute("src");
+  for (const [file, error] of [
+    [
+      {
+        name: "active.svg",
+        mimeType: "image/svg+xml",
+        buffer: Buffer.from("<svg/>"),
+      },
+      "Choose a JPEG, PNG or WebP image.",
+    ],
+    [
+      {
+        name: "large.jpg",
+        mimeType: "image/jpeg",
+        buffer: Buffer.alloc(10 * 1024 * 1024 + 1),
+      },
+      "Choose an image smaller than 10 MB.",
+    ],
+    [
+      {
+        name: "broken.jpg",
+        mimeType: "image/jpeg",
+        buffer: Buffer.from("broken"),
+      },
+      "This image could not be opened. Try another photo.",
+    ],
+  ] as const) {
+    await input.setInputFiles(file);
+    await expect(page.getByRole("alert")).toContainText(error);
+    await expect(preview).toHaveAttribute("src", photo!);
+    await expect(page.getByLabel("Your name", { exact: true })).toHaveValue(
+      "A draft name",
+    );
+    await expect(
+      page.getByRole("button", { name: "Save changes", exact: true }),
+    ).toBeEnabled();
+  }
+  await input.setInputFiles(await profilePhotoFile(page, "#9ba69c"));
+  await expect(preview).not.toHaveAttribute("src", photo!);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+});
+
+test("preparing a profile photo blocks saving and cannot affect a reopened editor", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const native = window.createImageBitmap.bind(window);
+    window.createImageBitmap = ((source: ImageBitmapSource) =>
+      new Promise<ImageBitmap>((resolve, reject) => {
+        (window as Window & { finishPhoto?: () => Promise<void> }).finishPhoto =
+          () => {
+            return native(source).then(resolve, reject);
+          };
+      })) as typeof createImageBitmap;
+  });
+  let writes = 0;
+  page.on("request", (request) => {
+    if (
+      new URL(request.url()).pathname === "/api/profile" &&
+      request.method() === "PATCH"
+    )
+      writes++;
+  });
+  await page
+    .getByRole("button", { name: "Open profile settings", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Edit profile", exact: true }).click();
+  const initialPreview = await page
+    .locator(".profile-photo-editor img")
+    .evaluateAll((images) => images[0]?.getAttribute("src") ?? null);
+  await page
+    .getByLabel("Choose profile photo", { exact: true })
+    .setInputFiles(await profilePhotoFile(page));
+  await expect(
+    page.getByRole("status").filter({ hasText: "Preparing photo…" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Save changes", exact: true }),
+  ).toBeDisabled();
+  await page.getByLabel("Your name", { exact: true }).press("Meta+Enter");
+  await expect(page.locator("dialog[open]")).toBeVisible();
+  expect(writes).toBe(0);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Edit profile", exact: true }).click();
+  await page.evaluate(() =>
+    (window as Window & { finishPhoto?: () => Promise<void> }).finishPhoto?.(),
+  );
+  await expect(
+    page.getByRole("button", { name: "Save changes", exact: true }),
+  ).toBeEnabled();
+  if (initialPreview)
+    await expect(page.locator(".profile-photo-editor img")).toHaveAttribute(
+      "src",
+      initialPreview,
+    );
+  else await expect(page.locator(".profile-photo-editor img")).toHaveCount(0);
+  expect(writes).toBe(0);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+});
+
+test("profile photo editor stays usable on a narrow short screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page
+    .getByRole("button", { name: "Open profile settings", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Edit profile", exact: true }).click();
+  await page
+    .getByLabel("Choose profile photo", { exact: true })
+    .setInputFiles(await profilePhotoFile(page));
+  await expect(page.locator(".profile-photo-editor img")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  expect(
+    await page
+      .locator("dialog")
+      .evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth),
+  ).toBeTruthy();
+  const widths = await page
+    .locator(".editor .form-field input")
+    .evaluateAll((fields) =>
+      fields.map((field) => field.getBoundingClientRect().width),
+    );
+  expect(Math.min(...widths)).toBeGreaterThan(200);
+  const saveButton = page.getByRole("button", {
+    name: "Save changes",
+    exact: true,
+  });
+  await saveButton.scrollIntoViewIfNeeded();
+  await expect(saveButton).toBeInViewport();
+  await expect(saveButton).toBeEnabled();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+});
