@@ -1552,6 +1552,40 @@ test("profile photo editor stays usable on a narrow short screen", async ({
     .getByLabel("Choose profile photo", { exact: true })
     .setInputFiles(await profilePhotoFile(page));
   await expect(page.locator(".profile-photo-editor img")).toBeVisible();
+  await page
+    .getByRole("slider", { name: "Photo zoom", exact: true })
+    .press("End");
+  const cropPreview = page.getByRole("img", {
+    name: "Photo crop preview",
+    exact: true,
+  });
+  await cropPreview.scrollIntoViewIfNeeded();
+  const cropBox = (await cropPreview.boundingBox())!;
+  const touch = await page.context().newCDPSession(page);
+  const point = {
+    x: cropBox.x + cropBox.width / 2,
+    y: cropBox.y + cropBox.height / 2,
+  };
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [point],
+  });
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: point.x - 30, y: point.y }],
+  });
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await touch.detach();
+  expect(
+    Number(
+      await page
+        .getByRole("slider", { name: "Horizontal position", exact: true })
+        .inputValue(),
+    ),
+  ).toBeGreaterThan(50);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
   );
@@ -1574,4 +1608,150 @@ test("profile photo editor stays usable on a narrow short screen", async ({
   await expect(saveButton).toBeInViewport();
   await expect(saveButton).toBeEnabled();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+});
+
+test("profile crop responds to keyboard and dragging and saves the exact preview", async ({
+  page,
+  request,
+}) => {
+  const original = (await (await request.get("/api/state")).json()).profile;
+  try {
+    await page
+      .getByRole("button", { name: "Open profile settings", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Edit profile", exact: true })
+      .click();
+    const data = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 600;
+      canvas.height = 400;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "#1933bb";
+      context.fillRect(0, 0, 300, 400);
+      context.fillStyle = "#dd4422";
+      context.fillRect(300, 0, 300, 400);
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    await page
+      .getByLabel("Choose profile photo", { exact: true })
+      .setInputFiles({
+        name: "crop.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(data, "base64"),
+      });
+    const image = page.locator(".profile-photo-editor img");
+    await expect(image).toBeVisible();
+    const centered = await image.getAttribute("src");
+    const zoom = page.getByRole("slider", { name: "Photo zoom", exact: true });
+    const horizontal = page.getByRole("slider", {
+      name: "Horizontal position",
+      exact: true,
+    });
+    const vertical = page.getByRole("slider", {
+      name: "Vertical position",
+      exact: true,
+    });
+    await expect(vertical).toBeDisabled();
+    await zoom.press("End");
+    await expect(zoom).toHaveValue("3");
+    await expect(vertical).toBeEnabled();
+    async function centerPixel() {
+      return image.evaluate(async (element: HTMLImageElement) => {
+        await element.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const context = canvas.getContext("2d")!;
+        context.drawImage(
+          element,
+          element.naturalWidth / 2,
+          element.naturalHeight / 2,
+          1,
+          1,
+          0,
+          0,
+          1,
+          1,
+        );
+        return Array.from(context.getImageData(0, 0, 1, 1).data);
+      });
+    }
+    await horizontal.press("Home");
+    const left = await centerPixel();
+    expect(left[2]).toBeGreaterThan(150);
+    expect(left[0]).toBeLessThan(80);
+    await horizontal.press("End");
+    const right = await centerPixel();
+    expect(right[0]).toBeGreaterThan(180);
+    expect(right[2]).toBeLessThan(80);
+    const stage = page.getByRole("img", {
+      name: "Photo crop preview",
+      exact: true,
+    });
+    await stage.scrollIntoViewIfNeeded();
+    const box = (await stage.boundingBox())!;
+    await page.mouse.move(box.x + 80, box.y + 80);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 140, box.y + 100, { steps: 4 });
+    await page.mouse.up();
+    expect(Number(await horizontal.inputValue())).toBeLessThan(100);
+    expect(Number(await vertical.inputValue())).toBeLessThan(50);
+    expect((await (await request.get("/api/state")).json()).profile.photo).toBe(
+      original.photo,
+    );
+    await page.getByRole("button", { name: "Reset crop", exact: true }).click();
+    await expect(zoom).toHaveValue("1");
+    await expect(image).toHaveAttribute("src", centered!);
+    await zoom.press("End");
+    await horizontal.press("Home");
+    const chosen = await image.getAttribute("src");
+    await expect(stage).toHaveCSS("background-image", `url("${chosen}")`);
+    await page
+      .getByRole("button", { name: "Done cropping", exact: true })
+      .click();
+    const adjust = page.getByRole("button", {
+      name: "Adjust crop",
+      exact: true,
+    });
+    await expect(adjust).toBeFocused();
+    await expect(stage).toHaveCount(0);
+    await adjust.click();
+    await expect(zoom).toBeFocused();
+    await expect(zoom).toHaveValue("3");
+    await expect(horizontal).toHaveValue("0");
+    await expect(image).toHaveAttribute("src", chosen!);
+    await page
+      .getByRole("button", { name: "Done cropping", exact: true })
+      .click();
+
+    await save(page);
+    expect((await (await request.get("/api/state")).json()).profile.photo).toBe(
+      chosen,
+    );
+    await page.reload();
+    await page
+      .getByRole("button", { name: "Open profile settings", exact: true })
+      .click();
+    await expect(page.locator(".profile-detail img")).toHaveAttribute(
+      "src",
+      chosen!,
+    );
+    await page
+      .getByRole("button", { name: "Edit profile", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Adjust crop", exact: true })
+      .click();
+    await expect(zoom).toBeVisible();
+    await expect(
+      page.getByText("To include more of the original photo, choose it again."),
+    ).toBeVisible();
+    await zoom.press("End");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    expect((await (await request.get("/api/state")).json()).profile.photo).toBe(
+      chosen,
+    );
+  } finally {
+    await request.patch("/api/profile", { data: original });
+  }
 });
