@@ -390,7 +390,7 @@ export default function Focus({
             browser focus session.
           </p>
           <a
-            href="https://github.com/DaniellaMarchevska05/luma-life-os/blob/feat/personal-life-os/extension/README.md"
+            href="https://github.com/DaniellaMarchevska05/luma-life-os/blob/main/extension/README.md"
             target="_blank"
             rel="noreferrer"
           >
