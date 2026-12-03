@@ -74,6 +74,7 @@ export interface Profile {
   city: string;
   reading_goal: number;
   weekly_workout_goal?: number;
+  photo?: string | null;
 }
 export interface Collections {
   tasks: Task;

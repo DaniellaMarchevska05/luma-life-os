@@ -12,6 +12,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.profile_photo import validate_profile_photo
+
 Title = Annotated[str, Field(min_length=1, max_length=240)]
 Color = Annotated[str, Field(min_length=1, max_length=32)]
 
@@ -123,6 +125,12 @@ class Profile(StrictModel):
     city: Title = "Prague"
     reading_goal: int = Field(default=24, ge=0, le=10000)
     weekly_workout_goal: int = Field(default=3, ge=0, le=21, strict=True)
+    photo: str | None = Field(default=None, max_length=80_000)
+
+    @field_validator("photo")
+    @classmethod
+    def safe_photo(cls, value: str | None) -> str | None:
+        return validate_profile_photo(value)
 
 
 class ShoppingRecommendation(StrictModel):
@@ -146,7 +154,7 @@ READ_DEFAULTS: dict[str, dict[str, object]] = {
     "books": {"text_color": "#292329"},
     "stickers": {"shape": "rectangle", "width": 180},
     "wishlist": {"url": "", "image_url": "", "max_price": None},
-    "profile": {"weekly_workout_goal": 3},
+    "profile": {"weekly_workout_goal": 3, "photo": None},
 }
 
 

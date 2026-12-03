@@ -31,18 +31,20 @@ Open **http://localhost:8080**. See [deployment and operations](docs/DEPLOYMENT.
 
 ## Your personal space
 
-| Space            | What you can do                                                                                                  |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
-| My day           | See weather, daily priorities, scheduled events, focus, reading, rituals, and weekly workout completion together |
-| Calendar & tasks | Create and edit events and tasks, assign priorities and dates, complete tasks, import Google Calendar            |
-| Focus time       | Set custom focus/break minutes, run a reload-safe timer, and save completed focus sessions                       |
-| My bookshelf     | Preview custom cover/text colors, update reading progress, and manage a yearly goal                              |
-| Movement & body  | Log workouts and waist, hips, and glutes measurements; see progress charts                                       |
-| Little rituals   | Create habits, record daily check-ins, and see consistency over time                                             |
-| Thought board    | Arrange smaller notes freely; choose shapes/sizes, format text, search emojis by category and skin tone, preview, zoom and find every note                |
-| My wishlist      | Organize categories and saved links; expand relevant pictured sample finds for each wish                         |
-| Ask Luma         | Ask about saved information and request validated application actions; approve consequential changes             |
-| Settings         | Edit your profile, connect Google/Notion/Spotify, and manage account access                                  |
+| Space            | What you can do                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| My day           | See weather, daily priorities, scheduled events, focus, reading, rituals, and weekly workout completion together                           |
+| Calendar & tasks | Create and edit events and tasks, assign priorities and dates, complete tasks, import Google Calendar                                      |
+| Focus time       | Set custom focus/break minutes, run a reload-safe timer, and save completed focus sessions                                                 |
+| My bookshelf     | Preview custom cover/text colors, update reading progress, and manage a yearly goal                                                        |
+| Movement & body  | Log workouts and waist, hips, and glutes measurements; see progress charts                                                                 |
+| Little rituals   | Create habits, record daily check-ins, and see consistency over time                                                                       |
+| Thought board    | Arrange smaller notes freely; choose shapes/sizes, format text, search emojis by category and skin tone, preview, zoom and find every note |
+| My wishlist      | Organize categories and saved links; expand relevant pictured sample finds for each wish                                                   |
+| Ask Luma         | Ask about saved information and request validated application actions; approve consequential changes                                       |
+| Settings         | Edit your profile, connect Google/Notion/Spotify, and manage account access                                                                |
+
+In **Settings → Edit profile**, choose a JPEG, PNG or WebP photo (up to 10 MB). Preview the circular crop, then save. You can replace or remove it there; cancelling keeps your saved photo. Uploads are resized to a small avatar before saving.
 
 In an editor, press **⌘Enter** on Mac or **Ctrl+Enter** to save. Required fields still need to be complete; plain Enter in a note starts a new line.
 

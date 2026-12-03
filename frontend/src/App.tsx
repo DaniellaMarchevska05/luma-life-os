@@ -1,3 +1,4 @@
+import ProfileAvatar from "./ProfileAvatar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -716,7 +717,10 @@ export default function App() {
             onClick={() => navigate("settings")}
           >
             <span className="avatar">
-              {state?.profile.name.charAt(0) ?? "D"}
+              <ProfileAvatar
+                name={state?.profile.name}
+                photo={state?.profile.photo}
+              />
             </span>
             <span>
               <strong>{state?.profile.name ?? "Your space"}</strong>
@@ -763,7 +767,10 @@ export default function App() {
               aria-label="Open profile settings"
               onClick={() => navigate("settings")}
             >
-              {state?.profile.name.charAt(0) ?? "D"}
+              <ProfileAvatar
+                name={state?.profile.name}
+                photo={state?.profile.photo}
+              />
             </button>
           </div>
         </header>
@@ -1817,7 +1824,10 @@ export default function App() {
                     />
                     <div className="profile-detail">
                       <span className="avatar large-avatar">
-                        {state.profile.name.charAt(0)}
+                        <ProfileAvatar
+                          name={state.profile.name}
+                          photo={state.profile.photo}
+                        />
                       </span>
                       <h2>{state.profile.name}</h2>
                       <p>{state.profile.city}</p>

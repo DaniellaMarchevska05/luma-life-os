@@ -12,6 +12,7 @@ import { localDate, safeUrl } from "./api";
 import BookCover from "./BookCover";
 import NotePaper from "./NotePaper";
 import EmojiPicker from "./EmojiPicker";
+import ProfilePhotoEditor from "./ProfilePhotoEditor";
 import { resolveColor } from "./colors";
 
 type Field = {
@@ -250,6 +251,7 @@ export default function Editor({
       : {}),
   }));
   const [busy, setBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -400,13 +402,19 @@ export default function Editor({
             !event.defaultPrevented
           ) {
             event.preventDefault();
-            if (!busy && !confirmDelete && !emojiOpen && !event.repeat)
+            if (
+              !busy &&
+              !photoBusy &&
+              !confirmDelete &&
+              !emojiOpen &&
+              !event.repeat
+            )
               event.currentTarget.requestSubmit();
           }
         }}
         onSubmit={(e) => {
           e.preventDefault();
-          if (!busy) void submit();
+          if (!busy && !photoBusy) void submit();
         }}
       >
         <header>
@@ -430,6 +438,17 @@ export default function Editor({
           className={`editor-body ${request.collection === "books" || request.collection === "stickers" ? "with-preview" : ""}`}
         >
           <div className="form-fields">
+            {request.collection === "profile" && (
+              <ProfilePhotoEditor
+                name={String(values.name ?? "")}
+                photo={typeof values.photo === "string" ? values.photo : null}
+                disabled={busy}
+                onBusyChange={setPhotoBusy}
+                onChange={(photo) =>
+                  setValues((current) => ({ ...current, photo }))
+                }
+              />
+            )}
             {fields[request.collection].map((field) => (
               <div className="form-field" key={field.key}>
                 <label htmlFor={`editor-field-${field.key}`}>
@@ -686,7 +705,7 @@ export default function Editor({
           </button>
           <button
             className="button primary"
-            disabled={busy}
+            disabled={busy || photoBusy}
             aria-keyshortcuts="Meta+Enter Control+Enter"
             title="Save changes (⌘Enter / Ctrl+Enter)"
           >
