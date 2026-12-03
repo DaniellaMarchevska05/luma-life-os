@@ -1274,3 +1274,32 @@ test("task search ignores surrounding whitespace and explains unmatched queries"
     }),
   ).toBeVisible();
 });
+
+test("timer duration errors identify invalid fields and recover after correction", async ({
+  page,
+}) => {
+  await navigate(page, "Focus time");
+  const focus = page.getByLabel("Focus minutes", { exact: true });
+  const rest = page.getByLabel("Break minutes", { exact: true });
+  const start = page.getByRole("button", { name: "Start focus", exact: true });
+  for (const invalid of ["", "0", "241", "1.5"]) {
+    await focus.fill(invalid);
+    await expect(focus).toHaveAttribute("aria-invalid", "true");
+    await expect(focus).toHaveAccessibleDescription(
+      "Enter whole minutes from 1 to 240.",
+    );
+    await expect(rest).toHaveAttribute("aria-invalid", "false");
+    await expect(start).toBeDisabled();
+  }
+  await focus.fill("25");
+  await rest.fill("");
+  await expect(rest).toHaveAttribute("aria-invalid", "true");
+  await expect(rest).toHaveAccessibleDescription(
+    "Enter whole minutes from 1 to 240.",
+  );
+  await rest.fill("5");
+  await expect(start).toBeEnabled();
+  await expect(focus).toHaveAttribute("aria-invalid", "false");
+  await expect(rest).toHaveAttribute("aria-invalid", "false");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
