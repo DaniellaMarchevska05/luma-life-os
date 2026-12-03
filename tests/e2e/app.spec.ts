@@ -1238,3 +1238,39 @@ test("task status filters expose the selected choice to assistive technology", a
     ).toHaveAttribute("aria-pressed", "true");
   }
 });
+
+test("task search ignores surrounding whitespace and explains unmatched queries", async ({
+  page,
+  request,
+}) => {
+  const response = await request.post("/api/tasks", {
+    data: {
+      title: "E2E Quiet morning walk",
+      completed: false,
+      priority: "medium",
+      category: "Personal",
+    },
+  });
+  expect(response.ok()).toBeTruthy();
+  await page.reload();
+  await navigate(page, "Calendar & tasks");
+  const search = page.getByRole("searchbox", { name: "Search tasks" });
+  await search.fill("  QUIET MORNING  ");
+  await expect(
+    page.getByRole("button", {
+      name: "Edit task E2E Quiet morning walk",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await search.fill("nothingmatchesxyz");
+  await expect(
+    page.getByText("No matching tasks. Try another search or task status."),
+  ).toBeVisible();
+  await search.fill("   ");
+  await expect(
+    page.getByRole("button", {
+      name: "Edit task E2E Quiet morning walk",
+      exact: true,
+    }),
+  ).toBeVisible();
+});
