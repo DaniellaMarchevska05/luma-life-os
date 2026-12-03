@@ -199,3 +199,40 @@ test("registration failure retains fields and saving disables form switching", a
     page.getByRole("button", { name: "Create my account", exact: true }),
   ).toBeEnabled();
 });
+
+test("account settings can cancel drafts without submitting or retaining passwords", async ({
+  page,
+}) => {
+  const requests = await authHarness(page, true);
+  await page.goto("/#settings");
+  const create = page.getByRole("button", {
+    name: "Create my account",
+    exact: true,
+  });
+  await create.click();
+  await fillRegistration(page);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(create).toBeFocused();
+  expect(requests).toHaveLength(0);
+  await create.click();
+  await expect(page.getByLabel("Choose a password")).toHaveValue("");
+  await expect(page.getByLabel("Username")).toHaveValue("");
+  await fillRegistration(page);
+  await create.click();
+  await expect(page.getByText(/Your account is ready/)).toBeVisible();
+  const change = page.getByRole("button", {
+    name: "Change password",
+    exact: true,
+  });
+  await change.click();
+  await page.getByLabel("Current password").fill(chosenPassword);
+  await page.getByLabel("New password").fill("another private password draft");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(change).toBeFocused();
+  expect(
+    requests.filter((item) => item.path.endsWith("/password")),
+  ).toHaveLength(0);
+  await change.click();
+  await expect(page.getByLabel("Current password")).toHaveValue("");
+  await expect(page.getByLabel("New password")).toHaveValue("");
+});
