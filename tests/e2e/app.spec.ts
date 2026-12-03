@@ -1221,3 +1221,20 @@ test("editor save shortcuts respect validation, picker state and deletion confir
     after.stickers.find((item: { id: string }) => item.id === note.id).content,
   ).toBe("Updated with keyboard");
 });
+
+test("task status filters expose the selected choice to assistive technology", async ({
+  page,
+}) => {
+  await navigate(page, "Calendar & tasks");
+  const filters = page.getByRole("group", { name: "Task status" });
+  await expect(
+    filters.getByRole("button", { name: "all", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  for (const name of ["open", "completed", "all"]) {
+    await filters.getByRole("button", { name, exact: true }).click();
+    await expect(filters.getByRole("button", { pressed: true })).toHaveCount(1);
+    await expect(
+      filters.getByRole("button", { name, exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+  }
+});

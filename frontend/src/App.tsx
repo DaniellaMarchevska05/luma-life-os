@@ -1337,10 +1337,15 @@ export default function App() {
                       action={() => edit("tasks")}
                       label="Add task"
                     />
-                    <div className="filter-tabs">
+                    <div
+                      className="filter-tabs"
+                      role="group"
+                      aria-label="Task status"
+                    >
                       {["all", "open", "completed"].map((filter) => (
                         <button
                           key={filter}
+                          aria-pressed={taskFilter === filter}
                           className={taskFilter === filter ? "active" : ""}
                           onClick={() => setTaskFilter(filter)}
                         >
