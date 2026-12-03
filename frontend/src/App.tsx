@@ -281,6 +281,7 @@ export default function App() {
   const [chatOpen, setChatOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [taskFilter, setTaskFilter] = useState("all");
+  const taskQuery = search.trim().toLowerCase();
   const [measurementMonth, setMeasurementMonth] = useState(
     localDate().slice(0, 7),
   );
@@ -1337,10 +1338,15 @@ export default function App() {
                       action={() => edit("tasks")}
                       label="Add task"
                     />
-                    <div className="filter-tabs">
+                    <div
+                      className="filter-tabs"
+                      role="group"
+                      aria-label="Task status"
+                    >
                       {["all", "open", "completed"].map((filter) => (
                         <button
                           key={filter}
+                          aria-pressed={taskFilter === filter}
                           className={taskFilter === filter ? "active" : ""}
                           onClick={() => setTaskFilter(filter)}
                         >
@@ -1352,6 +1358,7 @@ export default function App() {
                       <MagnifyingGlass size={18} />
                       <input
                         placeholder="Find a task…"
+                        type="search"
                         aria-label="Search tasks"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
@@ -1364,7 +1371,7 @@ export default function App() {
                             (taskFilter === "completed"
                               ? t.completed
                               : !t.completed)) &&
-                          t.title.toLowerCase().includes(search.toLowerCase()),
+                          t.title.toLowerCase().includes(taskQuery),
                       )
                       .map(taskRow)}
                     {!state.tasks.filter(
@@ -1373,10 +1380,12 @@ export default function App() {
                           (taskFilter === "completed"
                             ? t.completed
                             : !t.completed)) &&
-                        t.title.toLowerCase().includes(search.toLowerCase()),
+                        t.title.toLowerCase().includes(taskQuery),
                     ).length && (
                       <Empty action={() => edit("tasks")} label="Add task">
-                        No tasks here. A fresh start feels good.
+                        {taskQuery
+                          ? "No matching tasks. Try another search or task status."
+                          : "No tasks here. A fresh start feels good."}
                       </Empty>
                     )}
                   </section>

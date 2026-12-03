@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowSquareOut,
   Play,
@@ -93,8 +93,10 @@ export default function Focus({
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
   const completion = useRef(onComplete);
-  const durationsValid =
-    validMinutes(Number(draft.focus)) && validMinutes(Number(draft.break));
+  const validationId = useId();
+  const focusValid = validMinutes(Number(draft.focus));
+  const breakValid = validMinutes(Number(draft.break));
+  const durationsValid = focusValid && breakValid;
   const locked = Boolean(timer.endsAt) || saving || timer.pending;
   useEffect(() => {
     completion.current = onComplete;
@@ -231,7 +233,10 @@ export default function Focus({
       new Date(s.started_at).toDateString() === new Date().toDateString(),
   );
   return (
-    <section className={`focus-panel ${compact ? "compact" : ""}`} aria-label="Focus timer">
+    <section
+      className={`focus-panel ${compact ? "compact" : ""}`}
+      aria-label="Focus timer"
+    >
       <div className="section-heading">
         <h2>
           <Headphones size={20} /> A moment of focus
@@ -275,7 +280,7 @@ export default function Focus({
             <span>:</span>
             {String(remaining % 60).padStart(2, "0")}
           </span>
-          <span className="muted">
+          <span className="muted" role="status" aria-atomic="true">
             {saved
               ? timer.mode === "break"
                 ? "Break finished."
@@ -291,7 +296,7 @@ export default function Focus({
       <div className="focus-controls">
         <button
           className="icon-button"
-          aria-label="Reset focus timer"
+          aria-label={`Reset ${timer.mode} timer`}
           disabled={saving || timer.pending}
           onClick={() => {
             setTimer(fresh(timer.duration, timer.mode));
@@ -322,6 +327,9 @@ export default function Focus({
           Focus <span>minutes</span>
           <input
             aria-label="Focus minutes"
+            aria-invalid={!focusValid}
+            aria-describedby={!focusValid ? validationId : undefined}
+            required
             type="number"
             inputMode="numeric"
             min="1"
@@ -336,6 +344,9 @@ export default function Focus({
           Break <span>minutes</span>
           <input
             aria-label="Break minutes"
+            aria-invalid={!breakValid}
+            aria-describedby={!breakValid ? validationId : undefined}
+            required
             type="number"
             inputMode="numeric"
             min="1"
@@ -348,7 +359,7 @@ export default function Focus({
         </label>
       </div>
       {!durationsValid && (
-        <p className="error" role="alert">
+        <p className="error" role="alert" id={validationId}>
           Enter whole minutes from 1 to 240.
         </p>
       )}
@@ -379,7 +390,7 @@ export default function Focus({
             browser focus session.
           </p>
           <a
-            href="https://github.com/DaniellaMarchevska05/luma-life-os/blob/feat/personal-life-os/extension/README.md"
+            href="https://github.com/DaniellaMarchevska05/luma-life-os/blob/main/extension/README.md"
             target="_blank"
             rel="noreferrer"
           >

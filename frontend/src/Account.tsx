@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Asterisk } from "@phosphor-icons/react";
 import { api } from "./api";
 
@@ -13,11 +13,13 @@ function AccountForm({
   requireSetupPassword = false,
   onDone,
   onBusyChange,
+  onCancel,
 }: {
   mode: "create" | "password";
   requireSetupPassword?: boolean;
   onDone: () => Promise<void>;
   onBusyChange?: (busy: boolean) => void;
+  onCancel?: () => void;
 }) {
   const [username, setUsername] = useState("");
   const [current, setCurrent] = useState("");
@@ -150,6 +152,16 @@ function AccountForm({
             : "Update password"}
         <ArrowRight size={18} />
       </button>
+      {onCancel && (
+        <button
+          type="button"
+          className="button secondary"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+      )}
     </form>
   );
 }
@@ -159,6 +171,7 @@ export function AccountSettings() {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const focusAfterCancel = useRef(false);
   useEffect(() => {
     let alive = true;
     api<AccountStatus>("/auth/account")
@@ -207,6 +220,12 @@ export function AccountSettings() {
             {!editing && (
               <button
                 className="button secondary"
+                ref={(button) => {
+                  if (button && focusAfterCancel.current) {
+                    button.focus();
+                    focusAfterCancel.current = false;
+                  }
+                }}
                 onClick={() => {
                   setEditing(true);
                   setNotice("");
@@ -218,6 +237,10 @@ export function AccountSettings() {
             {editing && (
               <AccountForm
                 mode={account.registered ? "password" : "create"}
+                onCancel={() => {
+                  focusAfterCancel.current = true;
+                  setEditing(false);
+                }}
                 onDone={async () => {
                   setAccount(await api<AccountStatus>("/auth/account"));
                   setEditing(false);

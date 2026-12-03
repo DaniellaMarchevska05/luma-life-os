@@ -671,10 +671,13 @@ test("custom focus and break lengths persist; breaks never become focus sessions
   );
   await page.clock.install();
   await page.getByRole("button", { name: "Break", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Reset break timer", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Start break", exact: true }).click();
   await page.clock.fastForward(7 * 60 * 1000 + 1000);
   await expect(
-    page.getByText("Break finished.", { exact: true }),
+    page.getByRole("status").filter({ hasText: "Break finished." }),
   ).toBeVisible();
   expect(
     (await (await request.get("/api/state")).json()).focus_sessions.length,
@@ -683,7 +686,9 @@ test("custom focus and break lengths persist; breaks never become focus sessions
   await page.getByLabel("Focus minutes", { exact: true }).fill("5");
   await page.getByRole("button", { name: "Start focus", exact: true }).click();
   await page.clock.fastForward(5 * 60 * 1000 + 1000);
-  await expect(page.getByText("Focus saved.", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Focus saved." }),
+  ).toBeVisible();
   const added = (
     await (await request.get("/api/state")).json()
   ).focus_sessions.filter((s: { id: string }) => !original.has(s.id));
@@ -1220,4 +1225,86 @@ test("editor save shortcuts respect validation, picker state and deletion confir
   expect(
     after.stickers.find((item: { id: string }) => item.id === note.id).content,
   ).toBe("Updated with keyboard");
+});
+
+test("task status filters expose the selected choice to assistive technology", async ({
+  page,
+}) => {
+  await navigate(page, "Calendar & tasks");
+  const filters = page.getByRole("group", { name: "Task status" });
+  await expect(
+    filters.getByRole("button", { name: "all", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  for (const name of ["open", "completed", "all"]) {
+    await filters.getByRole("button", { name, exact: true }).click();
+    await expect(filters.getByRole("button", { pressed: true })).toHaveCount(1);
+    await expect(
+      filters.getByRole("button", { name, exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+  }
+});
+
+test("task search ignores surrounding whitespace and explains unmatched queries", async ({
+  page,
+  request,
+}) => {
+  const response = await request.post("/api/tasks", {
+    data: {
+      title: "E2E Quiet morning walk",
+      completed: false,
+      priority: "medium",
+      category: "Personal",
+    },
+  });
+  expect(response.ok()).toBeTruthy();
+  await page.reload();
+  await navigate(page, "Calendar & tasks");
+  const search = page.getByRole("searchbox", { name: "Search tasks" });
+  await search.fill("  QUIET MORNING  ");
+  await expect(
+    page.getByRole("button", {
+      name: "Edit task E2E Quiet morning walk",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await search.fill("nothingmatchesxyz");
+  await expect(
+    page.getByText("No matching tasks. Try another search or task status."),
+  ).toBeVisible();
+  await search.fill("   ");
+  await expect(
+    page.getByRole("button", {
+      name: "Edit task E2E Quiet morning walk",
+      exact: true,
+    }),
+  ).toBeVisible();
+});
+
+test("timer duration errors identify invalid fields and recover after correction", async ({
+  page,
+}) => {
+  await navigate(page, "Focus time");
+  const focus = page.getByLabel("Focus minutes", { exact: true });
+  const rest = page.getByLabel("Break minutes", { exact: true });
+  const start = page.getByRole("button", { name: "Start focus", exact: true });
+  for (const invalid of ["", "0", "241", "1.5"]) {
+    await focus.fill(invalid);
+    await expect(focus).toHaveAttribute("aria-invalid", "true");
+    await expect(focus).toHaveAccessibleDescription(
+      "Enter whole minutes from 1 to 240.",
+    );
+    await expect(rest).toHaveAttribute("aria-invalid", "false");
+    await expect(start).toBeDisabled();
+  }
+  await focus.fill("25");
+  await rest.fill("");
+  await expect(rest).toHaveAttribute("aria-invalid", "true");
+  await expect(rest).toHaveAccessibleDescription(
+    "Enter whole minutes from 1 to 240.",
+  );
+  await rest.fill("5");
+  await expect(start).toBeEnabled();
+  await expect(focus).toHaveAttribute("aria-invalid", "false");
+  await expect(rest).toHaveAttribute("aria-invalid", "false");
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
