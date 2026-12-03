@@ -671,10 +671,13 @@ test("custom focus and break lengths persist; breaks never become focus sessions
   );
   await page.clock.install();
   await page.getByRole("button", { name: "Break", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Reset break timer", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Start break", exact: true }).click();
   await page.clock.fastForward(7 * 60 * 1000 + 1000);
   await expect(
-    page.getByText("Break finished.", { exact: true }),
+    page.getByRole("status").filter({ hasText: "Break finished." }),
   ).toBeVisible();
   expect(
     (await (await request.get("/api/state")).json()).focus_sessions.length,
@@ -683,7 +686,9 @@ test("custom focus and break lengths persist; breaks never become focus sessions
   await page.getByLabel("Focus minutes", { exact: true }).fill("5");
   await page.getByRole("button", { name: "Start focus", exact: true }).click();
   await page.clock.fastForward(5 * 60 * 1000 + 1000);
-  await expect(page.getByText("Focus saved.", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Focus saved." }),
+  ).toBeVisible();
   const added = (
     await (await request.get("/api/state")).json()
   ).focus_sessions.filter((s: { id: string }) => !original.has(s.id));

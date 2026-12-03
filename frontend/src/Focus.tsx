@@ -280,7 +280,7 @@ export default function Focus({
             <span>:</span>
             {String(remaining % 60).padStart(2, "0")}
           </span>
-          <span className="muted">
+          <span className="muted" role="status" aria-atomic="true">
             {saved
               ? timer.mode === "break"
                 ? "Break finished."
@@ -296,7 +296,7 @@ export default function Focus({
       <div className="focus-controls">
         <button
           className="icon-button"
-          aria-label="Reset focus timer"
+          aria-label={`Reset ${timer.mode} timer`}
           disabled={saving || timer.pending}
           onClick={() => {
             setTimer(fresh(timer.duration, timer.mode));
