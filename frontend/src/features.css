@@ -745,14 +745,14 @@
 .photo-crop-editor {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 192px minmax(0, 1fr);
-  align-items: start;
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 12px;
   min-width: 0;
 }
 .photo-crop-preview {
-  width: 192px;
-  height: 192px;
+  width: min(240px, 100%);
+  aspect-ratio: 1;
   border-radius: 50%;
   background-size: cover;
   background-position: center;
@@ -764,39 +764,9 @@
 .photo-crop-preview:active {
   cursor: grabbing;
 }
-.photo-crop-controls {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-.photo-crop-controls p {
-  margin: 0;
-}
-.photo-crop-controls label {
-  display: grid;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-}
-.form-fields .photo-crop-controls input[type="range"] {
-  width: 100%;
-  min-width: 0;
+.photo-crop-editor .button {
   min-height: 44px;
+}
+.photo-crop-editor p {
   margin: 0;
-  padding: 0;
-  border: 0;
-  accent-color: var(--rose);
-}
-.photo-crop-controls .text-button {
-  min-height: 44px;
-  justify-self: start;
-}
-@media (max-width: 480px) {
-  .photo-crop-editor {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-  }
-  .photo-crop-preview {
-    justify-self: center;
-  }
 }

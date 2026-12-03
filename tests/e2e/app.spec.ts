@@ -1540,7 +1540,7 @@ test("preparing a profile photo blocks saving and cannot affect a reopened edito
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
 });
 
-test("profile photo editor stays usable on a narrow short screen", async ({
+test("profile photo crop supports touch pinch and drag on a narrow short screen", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
@@ -1551,41 +1551,76 @@ test("profile photo editor stays usable on a narrow short screen", async ({
   await page
     .getByLabel("Choose profile photo", { exact: true })
     .setInputFiles(await profilePhotoFile(page));
-  await expect(page.locator(".profile-photo-editor img")).toBeVisible();
-  await page
-    .getByRole("slider", { name: "Photo zoom", exact: true })
-    .press("End");
-  const cropPreview = page.getByRole("img", {
+  const image = page.locator(".profile-photo-editor img");
+  await expect(image).toBeVisible();
+  const stage = page.getByRole("group", {
     name: "Photo crop preview",
     exact: true,
   });
-  await cropPreview.scrollIntoViewIfNeeded();
-  const cropBox = (await cropPreview.boundingBox())!;
+  await stage.scrollIntoViewIfNeeded();
+  const box = (await stage.boundingBox())!;
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const scrollBefore = await page
+    .locator("dialog")
+    .evaluate((dialog) => dialog.scrollTop);
   const touch = await page.context().newCDPSession(page);
-  const point = {
-    x: cropBox.x + cropBox.width / 2,
-    y: cropBox.y + cropBox.height / 2,
-  };
   await touch.send("Input.dispatchTouchEvent", {
     type: "touchStart",
-    touchPoints: [point],
+    touchPoints: [
+      { x: center.x - 30, y: center.y, id: 1 },
+      { x: center.x + 30, y: center.y, id: 2 },
+    ],
   });
   await touch.send("Input.dispatchTouchEvent", {
     type: "touchMove",
-    touchPoints: [{ x: point.x - 30, y: point.y }],
+    touchPoints: [
+      { x: center.x - 75, y: center.y, id: 1 },
+      { x: center.x + 75, y: center.y, id: 2 },
+    ],
+  });
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeLessThan(220);
+  expect(
+    await image.evaluate((img: HTMLImageElement) => img.naturalWidth),
+  ).toBeGreaterThan(110);
+  expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1);
+  expect(
+    await page.locator("dialog").evaluate((dialog) => dialog.scrollTop),
+  ).toBe(scrollBefore);
+  const pinched = await image.getAttribute("src");
+  // Removing the second point releases that finger while the first stays down.
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: center.x - 75, y: center.y, id: 1 }],
+  });
+  await expect(image).toHaveAttribute("src", pinched!);
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: center.x - 95, y: center.y + 20, id: 1 }],
+  });
+  await expect(image).not.toHaveAttribute("src", pinched!);
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  const afterHandoff = await image.getAttribute("src");
+
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ ...center, id: 1 }],
+  });
+  await expect(image).toHaveAttribute("src", afterHandoff!);
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: center.x - 30, y: center.y + 20, id: 1 }],
   });
   await touch.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [],
   });
   await touch.detach();
-  expect(
-    Number(
-      await page
-        .getByRole("slider", { name: "Horizontal position", exact: true })
-        .inputValue(),
-    ),
-  ).toBeGreaterThan(50);
+  await expect(image).not.toHaveAttribute("src", pinched!);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
   );
@@ -1610,7 +1645,7 @@ test("profile photo editor stays usable on a narrow short screen", async ({
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
 });
 
-test("profile crop responds to keyboard and dragging and saves the exact preview", async ({
+test("profile crop responds directly to keyboard, wheel and drag and saves the exact preview", async ({
   page,
   request,
 }) => {
@@ -1643,19 +1678,16 @@ test("profile crop responds to keyboard and dragging and saves the exact preview
     const image = page.locator(".profile-photo-editor img");
     await expect(image).toBeVisible();
     const centered = await image.getAttribute("src");
-    const zoom = page.getByRole("slider", { name: "Photo zoom", exact: true });
-    const horizontal = page.getByRole("slider", {
-      name: "Horizontal position",
+    const stage = page.getByRole("group", {
+      name: "Photo crop preview",
       exact: true,
     });
-    const vertical = page.getByRole("slider", {
-      name: "Vertical position",
-      exact: true,
-    });
-    await expect(vertical).toBeDisabled();
-    await zoom.press("End");
-    await expect(zoom).toHaveValue("3");
-    await expect(vertical).toBeEnabled();
+    await expect(stage).toBeFocused();
+    await expect(page.getByRole("slider")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Reset crop", exact: true }),
+    ).toHaveCount(0);
+    for (let count = 0; count < 12; count++) await stage.press("=");
     async function centerPixel() {
       return image.evaluate(async (element: HTMLImageElement) => {
         await element.decode();
@@ -1676,34 +1708,43 @@ test("profile crop responds to keyboard and dragging and saves the exact preview
         return Array.from(context.getImageData(0, 0, 1, 1).data);
       });
     }
-    await horizontal.press("Home");
+    for (let count = 0; count < 12; count++)
+      await stage.press("Shift+ArrowRight");
     const left = await centerPixel();
     expect(left[2]).toBeGreaterThan(150);
     expect(left[0]).toBeLessThan(80);
-    await horizontal.press("End");
+    for (let count = 0; count < 24; count++)
+      await stage.press("Shift+ArrowLeft");
     const right = await centerPixel();
     expect(right[0]).toBeGreaterThan(180);
     expect(right[2]).toBeLessThan(80);
-    const stage = page.getByRole("img", {
-      name: "Photo crop preview",
-      exact: true,
-    });
+    await stage.press("Home");
+    await expect(image).toHaveAttribute("src", centered!);
     await stage.scrollIntoViewIfNeeded();
     const box = (await stage.boundingBox())!;
-    await page.mouse.move(box.x + 80, box.y + 80);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const scrollBefore = await page
+      .locator("dialog")
+      .evaluate((dialog) => dialog.scrollTop);
+    await page.mouse.wheel(0, -600);
+    await expect
+      .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBe(133);
+    expect(
+      await page.locator("dialog").evaluate((dialog) => dialog.scrollTop),
+    ).toBe(scrollBefore);
+    const zoomed = await image.getAttribute("src");
     await page.mouse.down();
-    await page.mouse.move(box.x + 140, box.y + 100, { steps: 4 });
+    await page.mouse.move(
+      box.x + box.width / 2 + 60,
+      box.y + box.height / 2 + 20,
+      { steps: 4 },
+    );
     await page.mouse.up();
-    expect(Number(await horizontal.inputValue())).toBeLessThan(100);
-    expect(Number(await vertical.inputValue())).toBeLessThan(50);
+    await expect(image).not.toHaveAttribute("src", zoomed!);
     expect((await (await request.get("/api/state")).json()).profile.photo).toBe(
       original.photo,
     );
-    await page.getByRole("button", { name: "Reset crop", exact: true }).click();
-    await expect(zoom).toHaveValue("1");
-    await expect(image).toHaveAttribute("src", centered!);
-    await zoom.press("End");
-    await horizontal.press("Home");
     const chosen = await image.getAttribute("src");
     await expect(stage).toHaveCSS("background-image", `url("${chosen}")`);
     await page
@@ -1716,14 +1757,11 @@ test("profile crop responds to keyboard and dragging and saves the exact preview
     await expect(adjust).toBeFocused();
     await expect(stage).toHaveCount(0);
     await adjust.click();
-    await expect(zoom).toBeFocused();
-    await expect(zoom).toHaveValue("3");
-    await expect(horizontal).toHaveValue("0");
+    await expect(stage).toBeFocused();
     await expect(image).toHaveAttribute("src", chosen!);
     await page
       .getByRole("button", { name: "Done cropping", exact: true })
       .click();
-
     await save(page);
     expect((await (await request.get("/api/state")).json()).profile.photo).toBe(
       chosen,
@@ -1742,11 +1780,11 @@ test("profile crop responds to keyboard and dragging and saves the exact preview
     await page
       .getByRole("button", { name: "Adjust crop", exact: true })
       .click();
-    await expect(zoom).toBeVisible();
+    await expect(stage).toBeVisible();
     await expect(
       page.getByText("To include more of the original photo, choose it again."),
     ).toBeVisible();
-    await zoom.press("End");
+    await stage.press("=");
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     expect((await (await request.get("/api/state")).json()).profile.photo).toBe(
       chosen,
@@ -1754,4 +1792,77 @@ test("profile crop responds to keyboard and dragging and saves the exact preview
   } finally {
     await request.patch("/api/profile", { data: original });
   }
+});
+
+test("trackpad pinch paths zoom the photo without scrolling or zooming the page", async ({
+  page,
+}) => {
+  await page
+    .getByRole("button", { name: "Open profile settings", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Edit profile", exact: true }).click();
+  await page
+    .getByLabel("Choose profile photo", { exact: true })
+    .setInputFiles(await profilePhotoFile(page));
+  const stage = page.getByRole("group", {
+    name: "Photo crop preview",
+    exact: true,
+  });
+  const image = page.locator(".profile-photo-editor img");
+  await expect(stage).toBeVisible();
+  await stage.scrollIntoViewIfNeeded();
+  const viewportBefore = await page.evaluate(() => innerWidth);
+  const scrollBefore = await page
+    .locator("dialog")
+    .evaluate((dialog) => dialog.scrollTop);
+  const cancelled = await stage.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return !node.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: -120,
+        ctrlKey: true,
+        clientX: box.x + box.width / 2,
+        clientY: box.y + box.height / 2,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  expect(cancelled).toBeTruthy();
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(133);
+  await stage.press("Home");
+  const prevented = await stage.evaluate((node) => {
+    const start = new Event("gesturestart", { cancelable: true });
+    const change = Object.assign(
+      new Event("gesturechange", { cancelable: true }),
+      { scale: 2 },
+    );
+    const end = new Event("gestureend", { cancelable: true });
+    return [
+      !node.dispatchEvent(start),
+      !node.dispatchEvent(change),
+      !node.dispatchEvent(end),
+    ];
+  });
+  expect(prevented).toEqual([true, true, true]);
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(200);
+  expect(await page.evaluate(() => innerWidth)).toBe(viewportBefore);
+  expect(
+    await page.locator("dialog").evaluate((dialog) => dialog.scrollTop),
+  ).toBe(scrollBefore);
+  const dialog = page.locator("dialog");
+  await dialog.evaluate((node) => {
+    node.scrollTop = 0;
+  });
+  const box = (await dialog.boundingBox())!;
+  await page.mouse.move(box.x + box.width - 18, box.y + box.height / 2);
+  await page.mouse.wheel(0, 150);
+  await expect
+    .poll(() => dialog.evaluate((node) => node.scrollTop))
+    .toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
 });
